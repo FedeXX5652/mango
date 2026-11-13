@@ -857,7 +857,10 @@ area vacia un instante y no aporta nada (decision 0008).
   madre con hijas es el titulo de su seccion; la madre se elige a proposito con
   "Comida (en general)".
 - **El comercio** dice donde (un lugar real); sus sugerencias van por uso, primero
-  las usadas con la categoria elegida. **La nota** es lo demas y va detras de
+  las usadas con la categoria elegida. Se elige en su hoja, como la cuenta y la
+  categoria (`CampoComercio`, `SelectorEntidad libre`, 1.15.1), y uno nuevo se
+  escribe y se usa ahi mismo: nunca un `<datalist>`, que lo dibuja el navegador.
+  **La nota** es lo demas y va detras de
   "Agregar nota" (`CampoNota`) mientras este vacia.
 
 ### Accesos de Inicio

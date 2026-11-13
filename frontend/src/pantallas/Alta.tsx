@@ -3,6 +3,7 @@ import { Files, X } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
 
+import { CampoComercio } from "@/componentes/CampoComercio"
 import { CampoMonto } from "@/componentes/CampoMonto"
 import { Calculadora } from "@/componentes/Calculadora"
 import { EditorPagadores } from "@/componentes/EditorPagadores"
@@ -132,16 +133,6 @@ export function FormularioMovimiento({
   const [notas, setNotas] = useState("")
   const [cuando, setCuando] = useState(ahoraLocal)
   const [etiquetas, setEtiquetas] = useState<string[]>([])
-  // Los comercios que se sugieren al escribir (1.14.0): primero los usados con
-  // la categoria elegida y, entre ellos, los mas usados. Antes eran todos en
-  // orden alfabetico, cientos. Sin tope: el navegador
-  // filtra por lo escrito, y uno raro tiene que poder aparecer.
-  const { data: comerciosRows } = useQuery<{ payee: string }>(
-    `SELECT payee FROM transactions WHERE payee IS NOT NULL AND deleted_at IS NULL
-     GROUP BY payee ORDER BY SUM(category_id = ?) DESC, COUNT(*) DESC, MAX(occurred_at) DESC`,
-    [categoriaId],
-  )
-  const comercios = comerciosRows.map((r) => r.payee)
   // Algo escrito que se perderia al cerrar.
   const sucio =
     centavos > 0 || comercio.trim() !== "" || notas.trim() !== "" || etiquetas.length > 0
@@ -407,8 +398,8 @@ export function FormularioMovimiento({
         `INSERT INTO transactions
            (id, owner_id, kind, occurred_at, amount, currency, account_id, transfer_account_id,
             category_id, payee, notes, amount_account, exchange_rate,
-            visibility, group_id, amount_owner, installments, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed')`,
+            visibility, group_id, amount_owner, installments, paid_from_group, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed')`,
         [
           idTx,
           usuarioActualId(),
@@ -432,6 +423,12 @@ export function FormularioMovimiento({
           entreVarios ? pagadores.mio : null,
           // Cuotas (0034): NULL = una sola.
           cuotasEfectivas > 1 ? cuotasEfectivas : null,
+          // Pagado con la conjunta no genera deuda (0016). El servidor lo marca al
+          // subir; se marca ya para que, sin conexion, el balance no muestre una
+          // deuda que no existe (1.15.1, como las recurrentes).
+          tipo === "expense" && grupoId
+            ? Number(!sinCuenta && Boolean(cuentas.find((c) => c.id === cuentaId)?.group_id))
+            : null,
         ],
       )
       // Una fila por etiqueta elegida (ver 3.5.1).
@@ -696,17 +693,7 @@ export function FormularioMovimiento({
           )}
 
           <Campo etiqueta="Comercio / contraparte (opcional)">
-            <Input
-              list="comercios"
-              value={comercio}
-              onChange={(e) => setComercio(e.target.value)}
-              placeholder="Dónde se hizo el gasto"
-            />
-            <datalist id="comercios">
-              {comercios.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
+            <CampoComercio valor={comercio} onCambio={setComercio} categoriaId={categoriaId} />
           </Campo>
 
           <Campo etiqueta="Fecha y hora">

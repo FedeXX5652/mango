@@ -3,6 +3,7 @@ import { Scale, Trash2 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 
+import { CampoComercio } from "@/componentes/CampoComercio"
 import { CampoMonto } from "@/componentes/CampoMonto"
 import { Adjuntos } from "@/componentes/Adjuntos"
 import { BotonSalir } from "@/componentes/BotonSalir"
@@ -562,7 +563,7 @@ export function DetalleMovimiento() {
       )}
 
       <Campo etiqueta="Comercio / contraparte">
-        <Input value={payee} onChange={(e) => setPayee(e.target.value)} />
+        <CampoComercio valor={payee} onCambio={setPayee} categoriaId={categoriaId} />
       </Campo>
 
       <Campo etiqueta="Fecha y hora">

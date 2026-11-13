@@ -22,6 +22,10 @@ import { cn } from "@/lib/utils"
 //
 // Cuando son hasta cuatro opciones de una palabra, esto no va: va `Segmentado`,
 // que las muestra todas sin abrir nada (ver DESIGN.md 7).
+//
+// Con `libre` (1.15.1, el comercio) tambien se puede escribir algo que no esta en
+// la lista: el buscador es el campo de texto y "Usar «...»" lo elige. Reemplaza
+// al `<datalist>`, cuyo desplegable lo dibuja el navegador y se quedaba abierto.
 
 export interface OpcionEntidad {
   id: string
@@ -50,6 +54,7 @@ export function SelectorEntidad({
   vacio,
   vacioSinOpciones = "No hay opciones todavía.",
   frecuentes = [],
+  libre = false,
   className,
 }: {
   opciones: OpcionEntidad[]
@@ -67,6 +72,8 @@ export function SelectorEntidad({
   vacioSinOpciones?: string
   // Las mas usadas, arriba y a un toque, mientras no se busca (1.14.0).
   frecuentes?: OpcionEntidad[]
+  // Texto libre: el valor es lo escrito, este o no entre las opciones.
+  libre?: boolean
   className?: string
 }) {
   const [abierta, setAbierta] = useState(false)
@@ -76,7 +83,8 @@ export function SelectorEntidad({
   const idEtiqueta = useEtiquetaDeCampo()
   const idValor = useId()
 
-  const elegida = opciones.find((o) => o.id === valor) ?? null
+  const elegida =
+    opciones.find((o) => o.id === valor) ?? (libre && valor ? { id: valor, nombre: valor } : null)
 
   const visibles = useMemo(() => {
     const q = sinTildes(busqueda)
@@ -86,7 +94,13 @@ export function SelectorEntidad({
     )
   }, [opciones, busqueda])
 
-  const conBuscador = opciones.length >= MINIMO_BUSCADOR
+  const conBuscador = libre || opciones.length >= MINIMO_BUSCADOR
+  // Lo escrito, si no es ya una de las opciones (sin mirar tildes ni mayusculas).
+  const escrito = busqueda.trim()
+  const nuevo =
+    libre && escrito && !opciones.some((o) => sinTildes(o.nombre) === sinTildes(escrito))
+      ? escrito
+      : ""
   const Actual = iconoDe(elegida?.icono)
   const muestraIcono = opciones.some((o) => o.icono !== undefined)
 
@@ -101,7 +115,8 @@ export function SelectorEntidad({
         type="button"
         aria-labelledby={idEtiqueta ? `${idEtiqueta} ${idValor}` : undefined}
         onClick={() => {
-          setBusqueda("")
+          // Con texto libre se abre con lo escrito, para corregirlo.
+          setBusqueda(libre ? valor : "")
           setAbierta(true)
         }}
         // Los mismos tokens que `ui/select`: en un formulario tiene que verse
@@ -142,8 +157,13 @@ export function SelectorEntidad({
               <Input
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar"
-                aria-label={`Buscar en ${titulo.toLowerCase()}`}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && nuevo) elegir(nuevo)
+                }}
+                // El comercio se abre para escribirlo: el teclado ya listo.
+                autoFocus={libre}
+                placeholder={libre ? "Escribí o elegí" : "Buscar"}
+                aria-label={libre ? titulo : `Buscar en ${titulo.toLowerCase()}`}
               />
             </div>
           )}
@@ -160,10 +180,25 @@ export function SelectorEntidad({
           <div>
             {/* Lista vacia y busqueda sin resultados no son lo mismo: "Ninguna
                 coincide" sin haber buscado nada no se entendia. */}
+            {nuevo && (
+              <ListaInset className="mb-3">
+                <Fila
+                  o={{ id: nuevo, nombre: `Usar «${nuevo}»` }}
+                  elegida={false}
+                  conIcono={false}
+                  onElegir={() => elegir(nuevo)}
+                />
+              </ListaInset>
+            )}
+            {/* Con texto libre, una lista vacia no es un error: se escribe. */}
             {opciones.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">{vacioSinOpciones}</p>
+              !libre && (
+                <p className="py-6 text-center text-sm text-muted-foreground">{vacioSinOpciones}</p>
+              )
             ) : visibles.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">Ninguna coincide.</p>
+              !libre && (
+                <p className="py-6 text-center text-sm text-muted-foreground">Ninguna coincide.</p>
+              )
             ) : (
               <ListaInset>
                 {vacio && !busqueda && (

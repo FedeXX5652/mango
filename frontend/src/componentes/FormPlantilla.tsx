@@ -1,6 +1,7 @@
 import { usePowerSync, useQuery } from "@powersync/react"
 import { useMemo, useState } from "react"
 
+import { CampoComercio } from "@/componentes/CampoComercio"
 import { CampoMonto } from "@/componentes/CampoMonto"
 import { SelectorCategoria } from "@/componentes/SelectorCategoria"
 import { SelectorEntidad } from "@/componentes/SelectorEntidad"
@@ -212,7 +213,7 @@ export function FormPlantilla({
         </Campo>
       )}
       <Campo etiqueta="Comercio / contraparte (opcional)">
-        <Input value={payee} onChange={(e) => setPayee(e.target.value)} />
+        <CampoComercio valor={payee} onCambio={setPayee} categoriaId={categoriaId} />
       </Campo>
       <Campo etiqueta="Notas (opcional)">
         <Input value={notas} onChange={(e) => setNotas(e.target.value)} />

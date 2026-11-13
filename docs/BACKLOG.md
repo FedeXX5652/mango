@@ -128,6 +128,9 @@ En este orden, cada uno con su version. La fase 2 (ingesta) va al final.
   recurrentes y metas son la misma pantalla en los dos espacios. La recurrente
   del grupo la paga y la maneja quien la crea; la meta va con una conjunta.
   Deudas quedan personales (lo de entre miembros es el balance).
+- ~~**1.15.1 - Comercio y conjunta sin conexion**~~ (hecho): el comercio usa
+  `SelectorEntidad` con texto libre (`CampoComercio`, adios `<datalist>`); el
+  alta marca `paid_from_group` local.
 - **Etiquetas** (a ver con el usuario): propuestas Viaje, Reintegrable,
   Equipamiento, Juntadas.
 - **Contraer medios de pago** (posterior): borrar `payment_methods`,

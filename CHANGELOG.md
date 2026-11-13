@@ -4,6 +4,20 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.15.1] - 2026-11-13
+
+### Cambiado
+
+- **El comercio se elige como la cuenta y la categoría**: se abre en su hoja,
+  con los que más usás arriba; escribís uno nuevo y tocás "Usar". Antes era un
+  desplegable del navegador que se veía distinto y se quedaba abierto. Igual en
+  el alta, el detalle de un movimiento y las plantillas.
+
+### Corregido
+
+- Un gasto del grupo pagado con la cuenta conjunta, cargado sin conexión, ya no
+  muestra en el balance una deuda que no existe hasta sincronizar.
+
 ## [1.15.0] - 2026-11-03
 
 ### Agregado
