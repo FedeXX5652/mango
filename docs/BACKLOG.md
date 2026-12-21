@@ -93,6 +93,12 @@ En este orden, cada uno con su version. La fase 2 (ingesta) va al final.
   personal = un grupo de una sola persona con su cuenta comun, fondeada con plata
   propia. Evaluar despues de los espacios de grupo (y si hace falta una vista
   "Todo" que sume patrimonios).
+- **Copia de los backups fuera del servidor** (2026-12-21): los manuales y los
+  automaticos viven en el mismo disco que la base; si ese disco falla se pierde
+  todo. Copiarlos a otra maquina, disco externo o nube. Ademas, el automatico
+  corre al arrancar y cada 24 h, asi que con el servidor apagado de noche quedan
+  dias sin respaldo: evaluar un horario fijo o respaldar al prender. La
+  restauracion se verifico entera ese dia (todos restauran).
 
 ## Plan 1.11.0 a 1.15.0 (2026-10-30, ampliado el 2026-11-02)
 
