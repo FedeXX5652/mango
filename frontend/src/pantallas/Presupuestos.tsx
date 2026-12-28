@@ -16,6 +16,7 @@ import { SelectorEntidad } from "@/componentes/SelectorEntidad"
 import { Campo } from "@/componentes/ui/campo"
 import { Confirmar } from "@/componentes/ui/confirmar"
 import { Desplegable } from "@/componentes/ui/desplegable"
+import { ENLACE_SECCION } from "@/componentes/ui/enlaceSeccion"
 import { Hoja } from "@/componentes/ui/hoja"
 import { FilaInset, ListaInset } from "@/componentes/ui/listaInset"
 import { Input } from "@/componentes/ui/input"
@@ -625,6 +626,12 @@ export function Presupuestos() {
     setMes(d.getMonth())
   }
   const etiquetaMes = mesAnio(anio, mes)
+  // Los gastos que cuenta un sobre o un bolsillo, en Movimientos ya filtrado
+  // (como tocar una cuenta en Inicio). Un bolsillo junta sus categorias; las
+  // etiquetas no, porque Movimientos combina filtros distintos con "y".
+  const mesParam = `${anio}-${String(mes + 1).padStart(2, "0")}`
+  const hrefMovs = (filtro: "categoria" | "etiqueta", ids: string[]) =>
+    `/movimientos?mes=${mesParam}&${filtro}=${ids.join(",")}`
 
   // Una seccion por bolsillo y "Sin bolsillo": sus topes de categoria (personal o
   // de un grupo, que reservan) y los de etiqueta (que solo miden).
@@ -980,7 +987,18 @@ export function Presupuestos() {
                 <Desplegable abierto={abierta} id={`sec-${clave}`}>
                   <div className="space-y-2 p-1">
                     {filas.length > 0 && lista}
-                    <div className="flex justify-end gap-1">
+                    <div className="flex flex-wrap justify-end gap-1">
+                      {sobres.length > 0 && (
+                        <Link
+                          to={hrefMovs(
+                            "categoria",
+                            sobres.map((c) => c.id),
+                          )}
+                          className={ENLACE_SECCION}
+                        >
+                          Ver movimientos
+                        </Link>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1030,6 +1048,9 @@ export function Presupuestos() {
                   : `Cuenta los gastos de ${nombreDe(sobreEd)}.`
             }
             soloMide={etiquetaPorId.has(sobreEd.id) || !!sobreEd.grupo}
+            hrefMovs={hrefMovs(etiquetaPorId.has(sobreEd.id) ? "etiqueta" : "categoria", [
+              sobreEd.id,
+            ])}
             asignadoSel={asignadoSel(sobreEd.id)}
             autoOn={reglaPorCat.get(sobreEd.id)?.active === 1}
             moneda={moneda}
@@ -1126,6 +1147,7 @@ function FilaSobre({
 function EditarSobre({
   cat,
   descripcion,
+  hrefMovs,
   soloMide,
   asignadoSel,
   autoOn,
@@ -1143,6 +1165,7 @@ function EditarSobre({
 }: {
   cat: Cat
   descripcion: string
+  hrefMovs: string
   // Etiqueta o categoria de grupo: sin ahorro ni arrastre.
   soloMide: boolean
   asignadoSel: number
@@ -1189,7 +1212,12 @@ function EditarSobre({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">{descripcion}</p>
+      <p className="text-sm text-muted-foreground">
+        {descripcion}{" "}
+        <Link to={hrefMovs} className="font-medium text-enlace underline underline-offset-2">
+          Ver sus movimientos
+        </Link>
+      </p>
       <Campo etiqueta="Asignado">
         <div className="space-y-2">
           {bucketId && (

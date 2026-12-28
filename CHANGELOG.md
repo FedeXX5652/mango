@@ -4,6 +4,14 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.17.5] - 2026-12-28
+
+### Agregado
+
+- **Ver los movimientos de un sobre o un bolsillo**: desde la hoja del sobre
+  ("Ver sus movimientos") o desde el bolsillo abierto ("Ver movimientos"), se
+  abre Movimientos ya filtrado por ese mes y esas categorías o etiqueta.
+
 ## [1.17.4] - 2026-12-28
 
 ### Cambiado
