@@ -696,6 +696,8 @@ CREATE TABLE budget_buckets (
     name            TEXT NOT NULL,
     percent         INTEGER NOT NULL,
     sort_order      INTEGER NOT NULL DEFAULT 0,
+    -- Bolsillo de ahorro: cuenta lo que se pasa a cuentas fuera del presupuesto
+    savings         BOOLEAN NOT NULL DEFAULT false,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at      TIMESTAMPTZ,

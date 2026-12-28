@@ -4,6 +4,19 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.17.1] - 2026-12-28
+
+### Corregido
+
+- Un tope tuyo sobre una categoría de un grupo reserva plata y suma en su
+  bolsillo, como uno de tus categorías (solo los de etiqueta miden sin reservar).
+
+### Agregado
+
+- Un bolsillo puede contar lo que pasás a cuentas fuera de presupuesto
+  (inversiones) como ahorrado.
+- "Agregar tope" desde cada bolsillo, con el bolsillo ya elegido.
+
 ## [1.17.0] - 2026-12-28
 
 ### Agregado

@@ -98,6 +98,7 @@ class BudgetBucketCreate(BaseModel):
     # Puntos basicos: 5000 = 50%.
     percent: int = Field(ge=0, le=10000)
     sort_order: int = 0
+    savings: bool = False
 
     _nombre = field_validator("name")(_nombre_no_vacio)
 
@@ -106,6 +107,7 @@ class BudgetBucketUpdate(BaseModel):
     name: str | None = None
     percent: int | None = Field(default=None, ge=0, le=10000)
     sort_order: int | None = None
+    savings: bool | None = None
 
     _nombre = field_validator("name")(_nombre_no_vacio)
 
@@ -117,5 +119,6 @@ class BudgetBucketRead(BaseModel):
     name: str
     percent: int
     sort_order: int
+    savings: bool
     created_at: datetime
     updated_at: datetime

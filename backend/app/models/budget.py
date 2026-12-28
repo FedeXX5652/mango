@@ -30,6 +30,8 @@ class BudgetBucket(Base, IdMixin, TimestampMixin):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     percent: Mapped[int] = mapped_column(Integer, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    # Bolsillo de ahorro: cuenta lo que se pasa a cuentas fuera del presupuesto.
+    savings: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
     __table_args__ = (
         CheckConstraint("percent BETWEEN 0 AND 10000", name="budget_buckets_percent_chk"),

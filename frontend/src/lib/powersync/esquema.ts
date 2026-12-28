@@ -171,6 +171,7 @@ const budget_buckets = new Table({
   name: column.text,
   percent: column.integer,
   sort_order: column.integer,
+  savings: column.integer,
   created_at: column.text,
   updated_at: column.text,
   deleted_at: column.text,

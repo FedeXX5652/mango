@@ -6,11 +6,28 @@ export interface Bolsillo {
   name: string
   percent: number
   sort_order: number
+  // 1 = cuenta lo que se pasa a cuentas fuera del presupuesto (SQLite no tiene bool).
+  savings: number
 }
 
 // Ingreso objetivo del bolsillo: porcentaje del ingreso, en centavos enteros.
 export const metaDelBolsillo = (ingreso: number, percent: number): number =>
   Math.round((ingreso * percent) / 10000)
+
+// Asignado y gastado de un bolsillo: la suma de sus topes que reservan (de
+// categoria, personal o de un grupo; los de etiqueta solo miden y no entran). Si
+// es de ahorro, lo gastado incluye lo que se paso a cuentas fuera del
+// presupuesto en el mes (neto de lo que volvio).
+export function totalesBolsillo(
+  saldos: { assigned: number; spent: number }[],
+  ahorro: boolean,
+  ahorrado: number,
+): { asignado: number; gastado: number } {
+  return {
+    asignado: saldos.reduce((t, s) => t + s.assigned, 0),
+    gastado: saldos.reduce((t, s) => t + s.spent, 0) + (ahorro ? ahorrado : 0),
+  }
+}
 
 // "50" o "12,5" -> puntos basicos; null si no es un porcentaje de 0 a 100.
 export function basisDeTexto(texto: string): number | null {

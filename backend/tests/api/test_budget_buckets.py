@@ -124,3 +124,16 @@ async def test_tope_personal_sobre_grupo_ajeno_se_rechaza(api: SimpleNamespace) 
         cat = await _categoria(api, group_id=gid)
     r = await api.client.post("/api/v1/budgets", json=_tope(cat))
     assert r.status_code == 422
+
+
+async def test_bolsillo_de_ahorro(api: SimpleNamespace) -> None:
+    bid = await _crear(api)
+    r = await api.client.patch(f"/api/v1/budget-buckets/{bid}", json={"savings": True})
+    assert r.status_code == 200 and r.json()["savings"] is True
+    assert (await api.fila("budget_buckets", bid))["savings"] is True
+    assert (await _crear_y_leer(api))["savings"] is False
+
+
+async def _crear_y_leer(api: SimpleNamespace) -> dict:
+    r = await api.client.post("/api/v1/budget-buckets", json=_bolsillo(name="Otro"))
+    return r.json()

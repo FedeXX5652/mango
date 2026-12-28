@@ -119,4 +119,25 @@ describe("sobres", () => {
     }
     expect(saldo(calcularMes(d), "a")).toBe(-5000) // 0 asignado - 5000 gastado
   })
+
+  it("un tope sobre categoria de grupo reserva igual: baja por asignar y arrastra el rojo", () => {
+    // `g` es de un grupo; su gastado es lo que salio de mis cuentas (clave igual).
+    const d: DatosSobres = {
+      sobres: [sinRollover("g")],
+      asignado: new Map([
+        ["g|2026-08", 10000],
+        ["g|2026-09", 10000],
+      ]),
+      gastado: new Map([
+        ["g|2026-08", 15000],
+        ["g|2026-09", 2000],
+      ]),
+      fondos: 100000,
+      meses: ["2026-08", "2026-09"],
+    }
+    const r = calcularMes(d)
+    // Septiembre: arrastre -5000 + 10000 - 2000.
+    expect(saldo(r, "g")).toBe(3000)
+    expect(r.porAsignar).toBe(97000)
+  })
 })
