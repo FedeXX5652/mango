@@ -35,6 +35,12 @@ async def validar_bolsillo(
         raise DomainError("El bolsillo no existe")
 
 
+def validar_percent(percent: int | None, bucket_id: uuid.UUID | None) -> None:
+    """Un tope en % es un % de la meta de su bolsillo: sin bolsillo no tiene base."""
+    if percent is not None and bucket_id is None:
+        raise DomainError("Un tope en porcentaje necesita bolsillo")
+
+
 async def create_bucket(
     session: AsyncSession, owner_id: uuid.UUID, data: BudgetBucketCreate
 ) -> BudgetBucket:

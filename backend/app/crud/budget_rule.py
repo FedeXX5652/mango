@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import DomainError
 from app.crud._borrado import vivo
 from app.crud.budget import etiqueta_existe
-from app.crud.budget_bucket import validar_bolsillo
+from app.crud.budget_bucket import validar_bolsillo, validar_percent
 from app.models.budget import BudgetRule
 from app.models.category import Category
 from app.schemas.budget import BudgetRuleCreate, BudgetRuleUpdate
@@ -45,6 +45,7 @@ async def get_rule(
 async def create_rule(
     session: AsyncSession, owner_id: uuid.UUID, data: BudgetRuleCreate
 ) -> BudgetRule:
+    validar_percent(data.percent, data.bucket_id)
     if data.bucket_id is not None:
         await validar_bolsillo(session, owner_id, data.bucket_id)
     if data.tag_id is not None:
@@ -84,9 +85,11 @@ async def create_rule(
 async def update_rule(
     session: AsyncSession, owner_id: uuid.UUID, rule: BudgetRule, data: BudgetRuleUpdate
 ) -> BudgetRule:
+    campos = data.model_dump(exclude_unset=True)
+    validar_percent(campos.get("percent", rule.percent), campos.get("bucket_id", rule.bucket_id))
     if data.bucket_id is not None:
         await validar_bolsillo(session, owner_id, data.bucket_id)
-    for field, value in data.model_dump(exclude_unset=True).items():
+    for field, value in campos.items():
         setattr(rule, field, value)
     await session.commit()
     await session.refresh(rule)

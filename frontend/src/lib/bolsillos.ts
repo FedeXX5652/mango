@@ -14,6 +14,40 @@ export interface Bolsillo {
 export const metaDelBolsillo = (ingreso: number, percent: number): number =>
   Math.round((ingreso * percent) / 10000)
 
+// Parte de la meta (en puntos basicos) que ocupa un monto; null sin meta.
+export const basisDeMonto = (monto: number, meta: number): number | null =>
+  meta > 0 ? Math.round((monto * 10000) / meta) : null
+
+// Asignado de cada tope y mes, clave `${destino}|${YYYY-MM}`. Un tope en % vale
+// ese % de la meta de su bolsillo ese mes (bolsillo x ingreso del mes), calculado
+// siempre al vuelo: crece si entra mas ingreso y su `amount` se ignora. Sin
+// bolsillo vivo (borrado) no hay base: vale su monto.
+export function asignadoDeTopes(
+  filas: {
+    category_id: string | null
+    tag_id: string | null
+    bucket_id: string | null
+    period_start: string
+    amount: number
+    percent: number | null
+  }[],
+  bolsillos: { id: string; percent: number }[],
+  ingresoPorMes: Map<string, number>,
+): Map<string, number> {
+  const pctDe = new Map(bolsillos.map((b) => [b.id, b.percent]))
+  const m = new Map<string, number>()
+  for (const f of filas) {
+    const mes = f.period_start.slice(0, 7)
+    const bp = f.bucket_id ? pctDe.get(f.bucket_id) : undefined
+    const monto =
+      f.percent !== null && bp !== undefined
+        ? Math.round((f.percent * metaDelBolsillo(ingresoPorMes.get(mes) ?? 0, bp)) / 10000)
+        : f.amount
+    m.set(`${(f.category_id ?? f.tag_id)!}|${mes}`, monto)
+  }
+  return m
+}
+
 // Asignado y gastado de un bolsillo: la suma de sus topes que reservan (de
 // categoria, personal o de un grupo; los de etiqueta solo miden y no entran). Si
 // es de ahorro, lo gastado incluye lo que se paso a cuentas fuera del

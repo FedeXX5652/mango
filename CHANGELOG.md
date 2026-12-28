@@ -4,6 +4,15 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.17.2] - 2026-12-28
+
+### Agregado
+
+- **Topes en porcentaje de su bolsillo**: un tope puede ser un monto fijo o un %
+  del bolsillo, que crece con lo que entra en el mes. Cada tope muestra los dos:
+  el que elegiste grande y en color, el otro chico y en gris.
+- Cada bolsillo muestra lo que tiene **libre** sin asignar (y si se pasó).
+
 ## [1.17.1] - 2026-12-28
 
 ### Corregido

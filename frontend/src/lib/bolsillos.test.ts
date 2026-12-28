@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   agruparPorBolsillo,
+  asignadoDeTopes,
+  basisDeMonto,
   basisDeTexto,
   metaDelBolsillo,
   textoDeBasis,
@@ -23,6 +25,43 @@ describe("bolsillos", () => {
     expect(basisDeTexto("-1")).toBeNull()
     expect(basisDeTexto("")).toBeNull()
     expect(textoDeBasis(1250)).toBe("12,5")
+  })
+
+  it("tope en % = % de la meta del bolsillo de ese mes, al vuelo", () => {
+    const f = (o: object) => ({
+      category_id: "c",
+      tag_id: null,
+      bucket_id: "n",
+      period_start: "2026-08-01",
+      amount: 999,
+      percent: null,
+      ...o,
+    })
+    const b = [{ id: "n", percent: 5000 }]
+    const ingreso = new Map([
+      ["2026-08", 1000000],
+      ["2026-09", 2000001],
+    ])
+    // 12,5% de (50% de 10.000,00) = 625,00; el amount guardado se ignora.
+    const r = asignadoDeTopes(
+      [f({ percent: 1250 }), f({ period_start: "2026-09-01", percent: 1250 })],
+      b,
+      ingreso,
+    )
+    expect(r.get("c|2026-08")).toBe(62500)
+    expect(r.get("c|2026-09")).toBe(Math.round((1250 * 1000000) / 10000)) // meta 1000001 -> 125000
+    // Fijo, sin ingreso del mes, o con bolsillo borrado: su monto / 0 / su monto.
+    expect(asignadoDeTopes([f({})], b, ingreso).get("c|2026-08")).toBe(999)
+    expect(
+      asignadoDeTopes([f({ percent: 1250, period_start: "2026-07-01" })], b, ingreso).get(
+        "c|2026-07",
+      ),
+    ).toBe(0)
+    expect(
+      asignadoDeTopes([f({ percent: 1250, bucket_id: "x" })], b, ingreso).get("c|2026-08"),
+    ).toBe(999)
+    expect(basisDeMonto(62500, 500000)).toBe(1250)
+    expect(basisDeMonto(1, 0)).toBeNull()
   })
 
   it("agrupa por bolsillo y deja el resto en Sin bolsillo", () => {

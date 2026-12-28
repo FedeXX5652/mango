@@ -28,6 +28,8 @@ class BudgetCreate(BaseModel):
     group_id: uuid.UUID | None = None
     # Bolsillo (solo personal, ver BudgetBucket).
     bucket_id: uuid.UUID | None = None
+    # % de la meta del bolsillo en puntos basicos (requiere bucket_id).
+    percent: int | None = Field(default=None, ge=0, le=10000)
 
     _valida = model_validator(mode="after")(_uno_solo)
 
@@ -36,6 +38,7 @@ class BudgetUpdate(BaseModel):
     amount: int | None = Field(default=None, ge=0)
     # Se manda null para sacarlo del bolsillo (exclude_unset distingue el caso).
     bucket_id: uuid.UUID | None = None
+    percent: int | None = Field(default=None, ge=0, le=10000)
 
 
 class BudgetRead(BaseModel):
@@ -45,6 +48,7 @@ class BudgetRead(BaseModel):
     category_id: uuid.UUID | None
     tag_id: uuid.UUID | None
     bucket_id: uuid.UUID | None
+    percent: int | None
     group_id: uuid.UUID | None
     period_start: date
     amount: int
@@ -62,6 +66,8 @@ class BudgetRuleCreate(BaseModel):
     currency: Currency
     active: bool = True
     bucket_id: uuid.UUID | None = None
+    # % de la meta del bolsillo en puntos basicos (requiere bucket_id).
+    percent: int | None = Field(default=None, ge=0, le=10000)
 
     _valida = model_validator(mode="after")(_uno_solo)
 
@@ -70,6 +76,7 @@ class BudgetRuleUpdate(BaseModel):
     amount: int | None = Field(default=None, ge=0)
     active: bool | None = None
     bucket_id: uuid.UUID | None = None
+    percent: int | None = Field(default=None, ge=0, le=10000)
 
 
 class BudgetRuleRead(BaseModel):
@@ -79,6 +86,7 @@ class BudgetRuleRead(BaseModel):
     category_id: uuid.UUID | None
     tag_id: uuid.UUID | None
     bucket_id: uuid.UUID | None
+    percent: int | None
     amount: int
     currency: str
     active: bool

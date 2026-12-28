@@ -713,6 +713,8 @@ CREATE TABLE budgets (
     tag_id          UUID REFERENCES tags(id),
     -- Bolsillo (solo presupuesto personal)
     bucket_id       UUID REFERENCES budget_buckets(id),
+    -- Tope en %: puntos basicos de la meta del bolsillo (requiere bucket_id; amount se ignora)
+    percent         INTEGER CHECK (percent BETWEEN 0 AND 10000),
     -- Primer dia del mes
     period_start    DATE NOT NULL,
     amount          BIGINT NOT NULL,
@@ -749,6 +751,7 @@ CREATE TABLE budget_rules (
     category_id     UUID REFERENCES categories(id),
     tag_id          UUID REFERENCES tags(id),
     bucket_id       UUID REFERENCES budget_buckets(id),
+    percent         INTEGER CHECK (percent BETWEEN 0 AND 10000),
     amount          BIGINT NOT NULL,
     currency        CHAR(3) NOT NULL,
     active          BOOLEAN NOT NULL DEFAULT true,

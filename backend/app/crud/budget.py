@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
 from app.crud._borrado import vivo
-from app.crud.budget_bucket import validar_bolsillo
+from app.crud.budget_bucket import validar_bolsillo, validar_percent
 from app.crud.group import membresia
 from app.models.budget import Budget
 from app.models.category import Category
@@ -107,6 +107,7 @@ async def create_budget(session: AsyncSession, owner_id: uuid.UUID, data: Budget
     else:
         dueno = owner_id
         grupo = None
+    validar_percent(data.percent, data.bucket_id)
     if data.bucket_id is not None:
         if grupo is not None:
             raise DomainError("Los bolsillos son solo del presupuesto personal")
@@ -152,11 +153,15 @@ async def create_budget(session: AsyncSession, owner_id: uuid.UUID, data: Budget
 async def update_budget(
     session: AsyncSession, owner_id: uuid.UUID, budget: Budget, data: BudgetUpdate
 ) -> Budget:
+    campos = data.model_dump(exclude_unset=True)
+    validar_percent(
+        campos.get("percent", budget.percent), campos.get("bucket_id", budget.bucket_id)
+    )
     if data.bucket_id is not None:
         if budget.group_id is not None:
             raise DomainError("Los bolsillos son solo del presupuesto personal")
         await validar_bolsillo(session, owner_id, data.bucket_id)
-    for field, value in data.model_dump(exclude_unset=True).items():
+    for field, value in campos.items():
         setattr(budget, field, value)
     await session.commit()
     await session.refresh(budget)

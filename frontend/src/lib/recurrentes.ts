@@ -255,6 +255,7 @@ export interface ReglaSobre {
   category_id: string | null
   tag_id: string | null
   bucket_id?: string | null
+  percent?: number | null
   amount: number
   currency: string
   active: number
@@ -265,6 +266,7 @@ export interface SobrePendiente {
   category_id: string | null
   tag_id: string | null
   bucket_id: string | null
+  percent: number | null
   period_start: string
   amount: number
   currency: string
@@ -301,6 +303,7 @@ export function sobresPendientes(
       category_id: r.category_id,
       tag_id: r.tag_id,
       bucket_id: r.bucket_id ?? null,
+      percent: r.percent ?? null,
       period_start: periodo,
       amount: r.amount,
       currency: r.currency,

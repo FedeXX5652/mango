@@ -88,6 +88,35 @@ async def test_tope_y_regla_en_un_bolsillo(api: SimpleNamespace) -> None:
     assert rule.status_code == 201 and rule.json()["bucket_id"] == bid
 
 
+async def test_tope_en_porcentaje(api: SimpleNamespace) -> None:
+    bid = await _crear(api)
+    cat = await _categoria(api)
+    r = await api.client.post("/api/v1/budgets", json=_tope(cat, bucket_id=bid, percent=1250))
+    assert r.status_code == 201 and r.json()["percent"] == 1250, r.text
+    tope = r.json()["id"]
+    r = await api.client.patch(f"/api/v1/budgets/{tope}", json={"percent": 10001})
+    assert r.status_code == 422
+    # Sacarlo del bolsillo sin sacar el porcentaje no tiene base.
+    r = await api.client.patch(f"/api/v1/budgets/{tope}", json={"bucket_id": None})
+    assert r.status_code == 422
+    r = await api.client.patch(f"/api/v1/budgets/{tope}", json={"bucket_id": None, "percent": None})
+    assert r.status_code == 200 and r.json()["percent"] is None
+    regla = {"id": str(uuid.uuid4()), "category_id": cat, "amount": 1, "currency": "ARS"}
+    r = await api.client.post(
+        "/api/v1/budget-rules", json=regla | {"bucket_id": bid, "percent": 500}
+    )
+    assert r.status_code == 201 and r.json()["percent"] == 500, r.text
+
+
+async def test_porcentaje_sin_bolsillo_422(api: SimpleNamespace) -> None:
+    cat = await _categoria(api)
+    r = await api.client.post("/api/v1/budgets", json=_tope(cat, percent=1000))
+    assert r.status_code == 422 and "bolsillo" in r.json()["detail"]
+    regla = {"id": str(uuid.uuid4()), "category_id": cat, "amount": 1, "currency": "ARS"}
+    r = await api.client.post("/api/v1/budget-rules", json=regla | {"percent": 1000})
+    assert r.status_code == 422
+
+
 async def test_bolsillo_ajeno_o_borrado_se_rechaza(api: SimpleNamespace) -> None:
     ajeno = await _otro_usuario(api, "ajeno-bolsillo2")
     with _como(ajeno):

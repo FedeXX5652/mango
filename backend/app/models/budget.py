@@ -52,6 +52,9 @@ class Budget(Base, IdMixin, TimestampMixin):
     category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("categories.id"))
     tag_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tags.id"))
     bucket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("budget_buckets.id"))
+    # Si viene, el tope es un % (puntos basicos) de la meta de su bolsillo y `amount`
+    # se ignora: el cliente lo calcula con el ingreso del mes.
+    percent: Mapped[int | None] = mapped_column(Integer)
     # Primer dia del mes.
     period_start: Mapped[date] = mapped_column(Date, nullable=False)
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
@@ -88,6 +91,7 @@ class Budget(Base, IdMixin, TimestampMixin):
             postgresql_nulls_not_distinct=True,
         ),
         CheckConstraint("(category_id IS NULL) <> (tag_id IS NULL)", name="budgets_destino_chk"),
+        CheckConstraint("percent BETWEEN 0 AND 10000", name="budgets_percent_chk"),
     )
 
 
@@ -104,6 +108,7 @@ class BudgetRule(Base, IdMixin, TimestampMixin):
     category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("categories.id"))
     tag_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tags.id"))
     bucket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("budget_buckets.id"))
+    percent: Mapped[int | None] = mapped_column(Integer)
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
@@ -136,6 +141,7 @@ class BudgetRule(Base, IdMixin, TimestampMixin):
         CheckConstraint(
             "(category_id IS NULL) <> (tag_id IS NULL)", name="budget_rules_destino_chk"
         ),
+        CheckConstraint("percent BETWEEN 0 AND 10000", name="budget_rules_percent_chk"),
     )
 
 
