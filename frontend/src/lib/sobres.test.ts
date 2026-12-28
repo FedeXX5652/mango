@@ -55,6 +55,21 @@ describe("sobres", () => {
     expect(saldo(calcularMes(d), "viaje")).toBe(40000)
   })
 
+  it("lo gastado antes de la primera asignacion no arrastra (1.16.1)", () => {
+    const d: DatosSobres = {
+      sobres: [sinRollover("a")],
+      asignado: new Map([["a|2026-10", 10000]]),
+      gastado: new Map([
+        ["a|2026-08", 30000],
+        ["a|2026-09", 30000],
+      ]),
+      fondos: 50000,
+      meses: ["2026-08", "2026-09", "2026-10"],
+    }
+    expect(saldo(calcularMes(d), "a")).toBe(10000)
+    expect(calcularMes(d).porAsignar).toBe(40000)
+  })
+
   it("sin rollover: el positivo vuelve a por asignar, el negativo arrastra en rojo", () => {
     const positivo: DatosSobres = {
       sobres: [sinRollover("a")],

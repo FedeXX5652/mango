@@ -15,6 +15,7 @@ from app.crud._borrado import vivo
 from app.crud.group import membresia
 from app.models.budget import Budget
 from app.models.category import Category
+from app.models.tag import Tag
 from app.schemas.budget import BudgetCreate, BudgetUpdate
 
 
@@ -38,6 +39,19 @@ async def _category_kind_de_grupo(
         Category.deleted_at.is_(None),
     )
     return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def etiqueta_existe(
+    session: AsyncSession, owner_id: uuid.UUID, group_id: uuid.UUID | None, tag_id: uuid.UUID
+) -> bool:
+    """La etiqueta es del mismo ambito que el tope: personal mia, o del grupo."""
+    ambito = (
+        Tag.group_id == group_id
+        if group_id is not None
+        else (Tag.group_id.is_(None) & (Tag.owner_id == owner_id))
+    )
+    stmt = select(Tag.id).where(Tag.id == tag_id, ambito, Tag.deleted_at.is_(None))
+    return (await session.execute(stmt)).scalar_one_or_none() is not None
 
 
 async def get_budget(
@@ -68,24 +82,31 @@ async def create_budget(session: AsyncSession, owner_id: uuid.UUID, data: Budget
     if data.group_id is not None:
         if await membresia(session, data.group_id, owner_id) is None:
             raise DomainError("El grupo no existe")
-        kind = await _category_kind_de_grupo(session, data.group_id, data.category_id)
         dueno: uuid.UUID | None = None
         grupo: uuid.UUID | None = data.group_id
     else:
-        kind = await _category_kind_personal(session, owner_id, data.category_id)
         dueno = owner_id
         grupo = None
-    if kind is None:
-        raise DomainError("La categoria no existe")
-    if kind != "expense":
-        raise DomainError("Solo se asigna a sobres de gasto")
+    if data.tag_id is not None:
+        if not await etiqueta_existe(session, owner_id, grupo, data.tag_id):
+            raise DomainError("La etiqueta no existe")
+    else:
+        if grupo is not None:
+            kind = await _category_kind_de_grupo(session, grupo, data.category_id)
+        else:
+            kind = await _category_kind_personal(session, owner_id, data.category_id)
+        if kind is None:
+            raise DomainError("La categoria no existe")
+        if kind != "expense":
+            raise DomainError("Solo se asigna a sobres de gasto")
 
     dup = (
         await session.execute(
             select(Budget.id).where(
                 Budget.owner_id.is_(dueno) if dueno is None else Budget.owner_id == dueno,
                 Budget.group_id.is_(grupo) if grupo is None else Budget.group_id == grupo,
-                Budget.category_id == data.category_id,
+                Budget.category_id.is_not_distinct_from(data.category_id),
+                Budget.tag_id.is_not_distinct_from(data.tag_id),
                 # La moneda es parte de la identidad del sobre (ver 0005).
                 Budget.currency == data.currency,
                 Budget.period_start == data.period_start,

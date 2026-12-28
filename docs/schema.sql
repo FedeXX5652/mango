@@ -692,14 +692,17 @@ CREATE TABLE budgets (
     id              UUID PRIMARY KEY,
     owner_id        UUID REFERENCES users(id),
     group_id        UUID REFERENCES groups(id),
-    category_id     UUID NOT NULL REFERENCES categories(id),
+    -- Categoria (sobre) O etiqueta (tope que solo mide); exactamente una
+    category_id     UUID REFERENCES categories(id),
+    tag_id          UUID REFERENCES tags(id),
     -- Primer dia del mes
     period_start    DATE NOT NULL,
     amount          BIGINT NOT NULL,
     currency        CHAR(3) NOT NULL,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    deleted_at      TIMESTAMPTZ
+    deleted_at      TIMESTAMPTZ,
+    CONSTRAINT budgets_destino_chk CHECK ((category_id IS NULL) <> (tag_id IS NULL))
 );
 
 -- Unico parcial (respeta borrado logico) con NULLS NOT DISTINCT: con group_id
@@ -711,7 +714,12 @@ CREATE TABLE budgets (
 CREATE UNIQUE INDEX budgets_uniq
     ON budgets (owner_id, group_id, category_id, currency, period_start)
     NULLS NOT DISTINCT
-    WHERE deleted_at IS NULL;
+    WHERE deleted_at IS NULL AND category_id IS NOT NULL;
+
+CREATE UNIQUE INDEX budgets_tag_uniq
+    ON budgets (owner_id, group_id, tag_id, currency, period_start)
+    NULLS NOT DISTINCT
+    WHERE deleted_at IS NULL AND tag_id IS NOT NULL;
 
 -- Asignacion recurrente a un sobre: cada mes, /recurring/run crea la fila de
 -- budgets del mes con este monto si todavia no hay una (no pisa lo asignado a
@@ -720,13 +728,15 @@ CREATE TABLE budget_rules (
     id              UUID PRIMARY KEY,
     owner_id        UUID REFERENCES users(id),
     group_id        UUID REFERENCES groups(id),
-    category_id     UUID NOT NULL REFERENCES categories(id),
+    category_id     UUID REFERENCES categories(id),
+    tag_id          UUID REFERENCES tags(id),
     amount          BIGINT NOT NULL,
     currency        CHAR(3) NOT NULL,
     active          BOOLEAN NOT NULL DEFAULT true,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    deleted_at      TIMESTAMPTZ
+    deleted_at      TIMESTAMPTZ,
+    CONSTRAINT budget_rules_destino_chk CHECK ((category_id IS NULL) <> (tag_id IS NULL))
 );
 
 -- Una regla por sobre, y el sobre incluye la moneda (ver 0005). Unico parcial
@@ -734,7 +744,12 @@ CREATE TABLE budget_rules (
 CREATE UNIQUE INDEX budget_rules_uniq
     ON budget_rules (owner_id, group_id, category_id, currency)
     NULLS NOT DISTINCT
-    WHERE deleted_at IS NULL;
+    WHERE deleted_at IS NULL AND category_id IS NOT NULL;
+
+CREATE UNIQUE INDEX budget_rules_tag_uniq
+    ON budget_rules (owner_id, group_id, tag_id, currency)
+    NULLS NOT DISTINCT
+    WHERE deleted_at IS NULL AND tag_id IS NOT NULL;
 
 -- Metas de ahorro: "Viaje 2027", "Notebook nueva"
 CREATE TABLE goals (

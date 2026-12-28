@@ -4,6 +4,29 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.16.1] - 2026-12-28
+
+### Agregado
+
+- **Topes por etiqueta**: un tope puede ser de una categoría o de una etiqueta,
+  y un gasto descuenta de todos los que le tocan (un café en Salidas con ♥
+  cuenta en los dos). Los de etiqueta miden, no reservan plata: no tocan "por
+  asignar".
+- **El presupuesto arranca lleno**: sin topes, propone tu promedio de los
+  últimos 3 meses por categoría y "Usar como topes" los arma y los repite cada
+  mes.
+- **Barra con ritmo** en cada tope (cuánto gastaste contra cuánto va del mes) y
+  "Topes del mes" en Inicio.
+
+### Cambiado
+
+- "Sobre" pasa a llamarse "tope" en lo que se ve.
+
+### Corregido
+
+- Un tope nuevo ya no arrastra como deuda lo gastado en esa categoría antes de
+  tener tope.
+
 ## [1.16.0] - 2026-12-28
 
 ### Agregado

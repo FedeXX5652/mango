@@ -249,9 +249,11 @@ export function recurrentesQueVienen<R extends FechasDeRegla>(
 
 // --- Sobres recurrentes ------------------------------------------------------
 
+// Un tope es de una categoria O de una etiqueta (una de las dos es null).
 export interface ReglaSobre {
   id: string
-  category_id: string
+  category_id: string | null
+  tag_id: string | null
   amount: number
   currency: string
   active: number
@@ -259,7 +261,8 @@ export interface ReglaSobre {
 
 export interface SobrePendiente {
   id: string
-  category_id: string
+  category_id: string | null
+  tag_id: string | null
   period_start: string
   amount: number
   currency: string
@@ -287,12 +290,14 @@ export function sobresPendientes(
   const salida: SobrePendiente[] = []
   for (const r of reglas) {
     if (!r.active) continue
-    const clave = `${r.category_id}|${r.currency}`
+    const destino = r.category_id ?? r.tag_id
+    const clave = `${destino}|${r.currency}`
     if (existentes.has(clave)) continue
     // Tambien determinista, por lo mismo que las transacciones.
     salida.push({
-      id: idDeterminista(`sobre:${r.category_id}:${r.currency}`, periodo),
+      id: idDeterminista(`sobre:${destino}:${r.currency}`, periodo),
       category_id: r.category_id,
+      tag_id: r.tag_id,
       period_start: periodo,
       amount: r.amount,
       currency: r.currency,

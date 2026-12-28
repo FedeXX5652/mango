@@ -44,8 +44,8 @@ export function textoGenerado(g: Generado): string | null {
   if (g.sobres > 0) {
     const [verbo, cuantos] =
       g.sobres === 1
-        ? ["se asignó", "1 sobre del mes"]
-        : ["se asignaron", `${g.sobres} sobres del mes`]
+        ? ["se asignó", "1 tope del mes"]
+        : ["se asignaron", `${g.sobres} topes del mes`]
     partes.push(partes.length ? `y ${verbo} ${cuantos}` : `${mayuscula(verbo)} ${cuantos}`)
   }
   return partes.length ? `${partes.join(" ")}.` : null
@@ -82,12 +82,12 @@ const SQL_REPARTOS = `
   WHERE g.deleted_at IS NULL`
 
 const SQL_REGLAS_SOBRE = `
-  SELECT id, category_id, amount, currency, active
+  SELECT id, category_id, tag_id, amount, currency, active
   FROM budget_rules WHERE deleted_at IS NULL AND active = 1`
 
 // Los sobres que ya tiene el mes, sea de una corrida anterior o cargados a mano.
 const SQL_SOBRES_DEL_MES = `
-  SELECT category_id, currency FROM budgets
+  SELECT COALESCE(category_id, tag_id) AS destino, currency FROM budgets
   WHERE deleted_at IS NULL AND period_start = ?`
 
 export async function generarVencidas(
@@ -96,11 +96,11 @@ export async function generarVencidas(
 ): Promise<Generado> {
   const reglas = await db.getAll<ReglaRecurrente>(SQL_REGLAS, [hoy, usuarioActualId()])
   const reglasSobre = await db.getAll<ReglaSobre>(SQL_REGLAS_SOBRE)
-  const yaEstan = await db.getAll<{ category_id: string; currency: string }>(SQL_SOBRES_DEL_MES, [
+  const yaEstan = await db.getAll<{ destino: string; currency: string }>(SQL_SOBRES_DEL_MES, [
     inicioDeMes(hoy),
   ])
 
-  const existentes = new Set(yaEstan.map((b) => `${b.category_id}|${b.currency}`))
+  const existentes = new Set(yaEstan.map((b) => `${b.destino}|${b.currency}`))
   const sobres = sobresPendientes(reglasSobre, hoy, existentes)
   const pendientes = reglas.map((r) => ({ regla: r, ...ocurrenciasPendientes(r, hoy) }))
   const candidatos = pendientes.flatMap((p) => p.ocurrencias)
@@ -185,9 +185,9 @@ export async function generarVencidas(
     }
     for (const s of sobres) {
       await tx.execute(
-        `INSERT INTO budgets (id, category_id, period_start, amount, currency)
-         VALUES (?, ?, ?, ?, ?)`,
-        [s.id, s.category_id, s.period_start, s.amount, s.currency],
+        `INSERT INTO budgets (id, category_id, tag_id, period_start, amount, currency)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [s.id, s.category_id, s.tag_id, s.period_start, s.amount, s.currency],
       )
     }
   })

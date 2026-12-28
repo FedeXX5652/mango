@@ -137,3 +137,61 @@ async def test_presupuesto_grupo_con_categoria_personal_se_rechaza(api: SimpleNa
     r = await api.client.post("/api/v1/budgets", json=_payload(cat_personal, group_id=gid))
     assert r.status_code == 422
     assert "categoria no existe" in r.json()["detail"]
+
+
+# --- Topes por etiqueta (miden, no reservan) ---------------------------------
+
+
+async def _tag(api: SimpleNamespace, **over) -> str:
+    r = await api.client.post(
+        "/api/v1/tags", json={"id": str(uuid.uuid4()), "name": "Viaje", **over}
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _payload_tag(tag_id: str, **over) -> dict:
+    p = _payload("x", **over)
+    del p["category_id"]
+    return {**p, "tag_id": tag_id}
+
+
+async def test_tope_por_etiqueta(api: SimpleNamespace) -> None:
+    tag = await _tag(api)
+    r = await api.client.post("/api/v1/budgets", json=_payload_tag(tag))
+    assert r.status_code == 201, r.text
+    assert r.json()["tag_id"] == tag
+    assert r.json()["category_id"] is None
+    dup = await api.client.post("/api/v1/budgets", json=_payload_tag(tag))
+    assert dup.status_code == 422
+    # Otra etiqueta, mismo mes: no choca con la primera (indice unico de etiqueta).
+    otra = await _tag(api, name="Casa")
+    assert (await api.client.post("/api/v1/budgets", json=_payload_tag(otra))).status_code == 201
+
+
+async def test_tope_de_grupo_por_etiqueta(api: SimpleNamespace) -> None:
+    gid = await _grupo(api)
+    tag = await _tag(api, group_id=gid)
+    r = await api.client.post("/api/v1/budgets", json=_payload_tag(tag, group_id=gid))
+    assert r.status_code == 201, r.text
+
+
+async def test_tope_etiqueta_de_otro_ambito_se_rechaza(api: SimpleNamespace) -> None:
+    gid = await _grupo(api)
+    personal = await _tag(api)
+    del_grupo = await _tag(api, name="Casa", group_id=gid)
+    r1 = await api.client.post("/api/v1/budgets", json=_payload_tag(personal, group_id=gid))
+    r2 = await api.client.post("/api/v1/budgets", json=_payload_tag(del_grupo))
+    r3 = await api.client.post("/api/v1/budgets", json=_payload_tag(str(uuid.uuid4())))
+    for r in (r1, r2, r3):
+        assert r.status_code == 422
+    assert "etiqueta no existe" in r1.json()["detail"]
+
+
+async def test_tope_con_ambos_o_ninguno_se_rechaza(api: SimpleNamespace) -> None:
+    cat = await _category(api)
+    tag = await _tag(api)
+    ambos = await api.client.post("/api/v1/budgets", json=_payload(cat, tag_id=tag))
+    ninguno = await api.client.post("/api/v1/budgets", json={**_payload(cat), "category_id": None})
+    assert ambos.status_code == 422
+    assert ninguno.status_code == 422

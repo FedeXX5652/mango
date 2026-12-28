@@ -5,6 +5,7 @@ from sqlalchemy import (
     CHAR,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     ForeignKey,
     Index,
@@ -26,7 +27,10 @@ class Budget(Base, IdMixin, TimestampMixin):
 
     owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("groups.id"))
-    category_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("categories.id"), nullable=False)
+    # Un tope es de una categoria (sobre) O de una etiqueta (solo mide, no reserva
+    # plata): exactamente una de las dos (budgets_destino_chk).
+    category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("categories.id"))
+    tag_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tags.id"))
     # Primer dia del mes.
     period_start: Mapped[date] = mapped_column(Date, nullable=False)
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
@@ -47,9 +51,22 @@ class Budget(Base, IdMixin, TimestampMixin):
             "currency",
             "period_start",
             unique=True,
-            postgresql_where=text("deleted_at IS NULL"),
+            postgresql_where=text("deleted_at IS NULL AND category_id IS NOT NULL"),
             postgresql_nulls_not_distinct=True,
         ),
+        # Lo mismo para los topes por etiqueta (category_id NULL no los deduplicaria).
+        Index(
+            "budgets_tag_uniq",
+            "owner_id",
+            "group_id",
+            "tag_id",
+            "currency",
+            "period_start",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL AND tag_id IS NOT NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint("(category_id IS NULL) <> (tag_id IS NULL)", name="budgets_destino_chk"),
     )
 
 
@@ -63,7 +80,8 @@ class BudgetRule(Base, IdMixin, TimestampMixin):
 
     owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("groups.id"))
-    category_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("categories.id"), nullable=False)
+    category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("categories.id"))
+    tag_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tags.id"))
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
@@ -80,8 +98,21 @@ class BudgetRule(Base, IdMixin, TimestampMixin):
             "category_id",
             "currency",
             unique=True,
-            postgresql_where=text("deleted_at IS NULL"),
+            postgresql_where=text("deleted_at IS NULL AND category_id IS NOT NULL"),
             postgresql_nulls_not_distinct=True,
+        ),
+        Index(
+            "budget_rules_tag_uniq",
+            "owner_id",
+            "group_id",
+            "tag_id",
+            "currency",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL AND tag_id IS NOT NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint(
+            "(category_id IS NULL) <> (tag_id IS NULL)", name="budget_rules_destino_chk"
         ),
     )
 

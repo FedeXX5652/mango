@@ -101,7 +101,7 @@ function MesGrupo({ groupId, moneda }: { groupId: string; moneda: string }) {
   const { gastos, cargando } = useGrupo(groupId)
   const mes = inicioDeMes()
   const { data: topes, isLoading: cargaTopes } = useQuery<{ total: number | null }>(
-    "SELECT SUM(amount) AS total FROM budgets WHERE group_id = ? AND period_start = ? AND currency = ? AND deleted_at IS NULL",
+    "SELECT SUM(amount) AS total FROM budgets WHERE group_id = ? AND period_start = ? AND currency = ? AND category_id IS NOT NULL AND deleted_at IS NULL",
     [groupId, mes, moneda],
   )
   // Sin los topes, el mes se ve sin "de $X" y despues aparece.

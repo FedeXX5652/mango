@@ -57,9 +57,15 @@ function replay(env: EntradaSobre, d: DatosSobres): SaldoSobre {
     carry: 0,
     balance: 0,
   }
-  for (const mes of d.meses) {
+  let empezado = false
+  for (const [i, mes] of d.meses.entries()) {
     const assigned = asignadoDe(env, mes, d.asignado)
     const spent = d.gastado.get(`${env.categoryId}|${mes}`) ?? 0
+    // El sobre arrastra desde su primera asignacion (1.16.1): lo gastado antes no
+    // es deuda (con "Usar como topes" arrancaba debiendo meses enteros). El mes
+    // elegido se cuenta siempre.
+    empezado ||= assigned !== 0
+    if (!empezado && i < d.meses.length - 1) continue
     const balance = carry + assigned - spent
     ultimo = { categoryId: env.categoryId, assigned, spent, carry, balance }
     carry = env.rollover ? balance : Math.min(0, balance)

@@ -3,7 +3,8 @@ import { Plus, X } from "lucide-react"
 import { useMemo, useState } from "react"
 
 import { CampoMonto } from "@/componentes/CampoMonto"
-import { SelectorCategoria } from "@/componentes/SelectorCategoria"
+import { BarraTope } from "@/componentes/BarraTope"
+import { type DestinoTope, SelectorDestinoTope } from "@/componentes/SelectorDestinoTope"
 import { Button } from "@/componentes/ui/button"
 import { Campo } from "@/componentes/ui/campo"
 import { Hoja } from "@/componentes/ui/hoja"
@@ -12,11 +13,11 @@ import { anunciar } from "@/lib/anuncios"
 import { aCentavos, aTextoEditable, formatearMonto } from "@/lib/dinero"
 import { iconoDe } from "@/lib/iconos"
 import { TX_GRUPO } from "@/lib/lente"
+import { ritmoDelMes } from "@/lib/topes"
 import { uuidv4 } from "@/lib/uuid"
-import { cn } from "@/lib/utils"
 
 // Presupuesto del grupo (fase 3b.3, ver 0015): un tope mensual por categoria del
-// grupo, contra lo que el grupo gasto ese mes en esa categoria. Cualquier miembro
+// grupo (o etiqueta del grupo: solo mide), contra lo que el grupo gasto ese mes. Cualquier miembro
 // lo pone/edita (0014). Se escribe local (budgets con group_id) y sube por /budgets.
 
 interface CatRow {
@@ -48,8 +49,13 @@ export function PresupuestoGrupo({ groupId }: { groupId: string }) {
     [groupId],
   )
   // Presupuestos del grupo de este mes.
-  const { data: budgets } = useQuery<{ id: string; category_id: string; amount: number }>(
-    "SELECT id, category_id, amount FROM budgets WHERE group_id = ? AND period_start = ? AND deleted_at IS NULL",
+  const { data: budgets } = useQuery<{
+    id: string
+    category_id: string | null
+    tag_id: string | null
+    amount: number
+  }>(
+    "SELECT id, category_id, tag_id, amount FROM budgets WHERE group_id = ? AND period_start = ? AND deleted_at IS NULL",
     [groupId, mes],
   )
   // Gastado por categoria este mes (gastos compartidos del grupo), en la moneda
@@ -64,21 +70,49 @@ export function PresupuestoGrupo({ groupId }: { groupId: string }) {
     [groupId, moneda, inicioDeMes(mes), inicioDeMes(finDeMes(mes))],
   )
 
-  const budgetDe = useMemo(() => new Map(budgets.map((b) => [b.category_id, b])), [budgets])
-  const gastadoDe = useMemo(() => new Map(gastado.map((g) => [g.category_id, g.total])), [gastado])
+  // Etiquetas del grupo y lo que el grupo gasto con cada una (en cualquier categoria).
+  const { data: tags } = useQuery<{ id: string; name: string }>(
+    "SELECT id, name FROM tags WHERE group_id = ? AND archived = 0 AND deleted_at IS NULL ORDER BY name",
+    [groupId],
+  )
+  const { data: gastadoTag } = useQuery<{ tag_id: string; total: number }>(
+    `SELECT tt.tag_id, SUM(t.amount) AS total FROM ${TX_GRUPO} t
+     JOIN transaction_tags tt ON tt.transaction_id = t.id AND tt.deleted_at IS NULL
+     WHERE t.group_id = ? AND t.visibility = 'shared' AND t.kind = 'expense' AND t.deleted_at IS NULL
+       AND t.currency = ? AND t.occurred_at >= ? AND t.occurred_at < ?
+     GROUP BY tt.tag_id`,
+    [groupId, moneda, inicioDeMes(mes), inicioDeMes(finDeMes(mes))],
+  )
+
+  // Ids unicos: categorias y etiquetas comparten mapa.
+  const budgetDe = useMemo(
+    () => new Map(budgets.map((b) => [(b.category_id ?? b.tag_id)!, b])),
+    [budgets],
+  )
+  const gastadoDe = useMemo(
+    () =>
+      new Map([
+        ...gastado.map((g) => [g.category_id, g.total] as const),
+        ...gastadoTag.map((g) => [g.tag_id, g.total] as const),
+      ]),
+    [gastado, gastadoTag],
+  )
+  const ritmo = ritmoDelMes(new Date().getFullYear(), new Date().getMonth())
 
   // Solo las categorias CON tope. Antes, sin ninguno, se listaban todas las del
   // arbol por defecto con "$ 0 · poner tope": un grupo recien creado parecia
   // tener 20 presupuestos armados. Lo gastado por categoria ya esta en el
   // resumen del grupo; aca solo lo que alguien decidio topear.
   const filas = cats.filter((c) => budgetDe.has(c.id))
+  const filasTag = tags.filter((t) => budgetDe.has(t.id))
   const candidatas = cats.filter((c) => !budgetDe.has(c.id))
+  const tagsLibres = tags.filter((t) => !budgetDe.has(t.id))
   const [editando, setEditando] = useState<string | null>(null)
   const [agregando, setAgregando] = useState(false)
 
-  async function guardar(categoryId: string, texto: string, nombre: string) {
+  async function guardar(id: string, texto: string, nombre: string) {
     const centavos = aCentavos(texto, moneda) ?? 0
-    const existente = budgetDe.get(categoryId)
+    const existente = budgetDe.get(id)
     if (existente) {
       if (centavos <= 0) {
         // Vaciar el monto quita el tope: la fila se va de la lista, y sin
@@ -89,14 +123,55 @@ export function PresupuestoGrupo({ groupId }: { groupId: string }) {
         await db.execute("UPDATE budgets SET amount = ? WHERE id = ?", [centavos, existente.id])
     } else if (centavos > 0) {
       await db.execute(
-        "INSERT INTO budgets (id, group_id, category_id, period_start, amount, currency) VALUES (?, ?, ?, ?, ?, ?)",
-        [uuidv4(), groupId, categoryId, mes, centavos, moneda],
+        `INSERT INTO budgets (id, group_id, ${tags.some((t) => t.id === id) ? "tag_id" : "category_id"}, period_start, amount, currency) VALUES (?, ?, ?, ?, ?, ?)`,
+        [uuidv4(), groupId, id, mes, centavos, moneda],
       )
     }
     setEditando(null)
   }
 
-  const totalTope = budgets.reduce((s, b) => s + b.amount, 0)
+  function fila(c: { id: string; name: string; icon: string | null }) {
+    const usado = gastadoDe.get(c.id) ?? 0
+    const tope = budgetDe.get(c.id)?.amount ?? 0
+    const Icono = iconoDe(c.icon)
+    return (
+      <FilaInset key={c.id}>
+        <span className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+            <Icono className="h-4 w-4 text-muted-foreground" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center justify-between gap-2">
+              <span className="truncate">{c.name}</span>
+              {editando === c.id ? (
+                <ToqueMonto
+                  inicial={tope ? aTextoEditable(tope, moneda) : ""}
+                  moneda={moneda}
+                  onGuardar={(v) => guardar(c.id, v, c.name)}
+                  onCancelar={() => setEditando(null)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditando(c.id)}
+                  // 44 px de area tocable sin agrandar la fila: el margen
+                  // negativo absorbe el alto extra (WCAG 2.5.8; antes, 16 px).
+                  className="tabular -my-3 -mr-2 inline-flex min-h-11 shrink-0 items-center rounded-md px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {formatearMonto(usado, { moneda })}
+                  {tope > 0 ? ` / ${formatearMonto(tope, { moneda })}` : " · poner tope"}
+                </button>
+              )}
+            </span>
+            {tope > 0 && <BarraTope className="mt-1" gastado={usado} tope={tope} ritmo={ritmo} />}
+          </span>
+        </span>
+      </FilaInset>
+    )
+  }
+
+  // Las de etiqueta solo miden: no suman al tope del grupo.
+  const totalTope = budgets.reduce((s, b) => s + (b.category_id ? b.amount : 0), 0)
 
   return (
     <section className="space-y-2">
@@ -109,68 +184,24 @@ export function PresupuestoGrupo({ groupId }: { groupId: string }) {
         )}
       </div>
 
-      {filas.length === 0 ? (
+      {filas.length === 0 && filasTag.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-          Sin topes este mes. Poné uno en una categoría para seguir lo que gasta el grupo ahí.
+          Sin topes este mes. Poné uno en una categoría o etiqueta para seguir lo que gasta el grupo
+          ahí.
         </p>
       ) : (
-        <ListaInset>
-          {filas.map((c) => {
-            const b = budgetDe.get(c.id)
-            const usado = gastadoDe.get(c.id) ?? 0
-            const tope = b?.amount ?? 0
-            const pct = tope > 0 ? Math.min(100, Math.round((usado / tope) * 100)) : 0
-            const excedido = tope > 0 && usado > tope
-            const Icono = iconoDe(c.icon)
-            return (
-              <FilaInset key={c.id}>
-                <span className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-                    <Icono className="h-4 w-4 text-muted-foreground" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="truncate">{c.name}</span>
-                      {editando === c.id ? (
-                        <ToqueMonto
-                          inicial={tope ? aTextoEditable(tope, moneda) : ""}
-                          moneda={moneda}
-                          onGuardar={(v) => guardar(c.id, v, c.name)}
-                          onCancelar={() => setEditando(null)}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setEditando(c.id)}
-                          // 44 px de area tocable sin agrandar la fila: el margen
-                          // negativo absorbe el alto extra (WCAG 2.5.8; antes, 16 px).
-                          className="tabular -my-3 -mr-2 inline-flex min-h-11 shrink-0 items-center rounded-md px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          {formatearMonto(usado, { moneda })}
-                          {tope > 0 ? ` / ${formatearMonto(tope, { moneda })}` : " · poner tope"}
-                        </button>
-                      )}
-                    </span>
-                    {tope > 0 && (
-                      <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                        <span
-                          className={cn(
-                            "block h-full rounded-full",
-                            excedido ? "bg-expense" : "bg-primary",
-                          )}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </span>
-                    )}
-                  </span>
-                </span>
-              </FilaInset>
-            )
-          })}
-        </ListaInset>
+        <>
+          {filas.length > 0 && <ListaInset>{filas.map(fila)}</ListaInset>}
+          {filasTag.length > 0 && (
+            <>
+              <h3 className="pt-1 text-xs font-semibold text-muted-foreground">Por etiqueta</h3>
+              <ListaInset>{filasTag.map((t) => fila({ ...t, icon: null }))}</ListaInset>
+            </>
+          )}
+        </>
       )}
 
-      {candidatas.length > 0 && (
+      {(candidatas.length > 0 || tagsLibres.length > 0) && (
         <Button variant="secondary" className="w-full" onClick={() => setAgregando(true)}>
           <Plus className="h-4 w-4" aria-hidden />
           Agregar tope
@@ -181,9 +212,14 @@ export function PresupuestoGrupo({ groupId }: { groupId: string }) {
         abierta={agregando}
         onOpenChange={setAgregando}
         candidatas={candidatas}
+        etiquetas={tagsLibres}
         moneda={moneda}
-        onGuardar={async (catId, monto) => {
-          await guardar(catId, monto, candidatas.find((c) => c.id === catId)?.name ?? "")
+        onGuardar={async (id, monto) => {
+          await guardar(
+            id,
+            monto,
+            [...candidatas, ...tagsLibres].find((c) => c.id === id)?.name ?? "",
+          )
           setAgregando(false)
         }}
       />
@@ -197,41 +233,47 @@ function HojaAgregarTope({
   abierta,
   onOpenChange,
   candidatas,
+  etiquetas,
   moneda,
   onGuardar,
 }: {
   abierta: boolean
   onOpenChange: (v: boolean) => void
   candidatas: CatRow[]
+  etiquetas: { id: string; name: string }[]
   moneda: string
-  onGuardar: (categoryId: string, monto: string) => Promise<void>
+  onGuardar: (id: string, monto: string) => Promise<void>
 }) {
-  const [catId, setCatId] = useState("")
+  const [destino, setDestino] = useState<DestinoTope>({ tipo: "categoria", id: "" })
   const [monto, setMonto] = useState("")
   const [error, setError] = useState("")
 
   function cambiar(v: boolean) {
     onOpenChange(v)
     if (!v) {
-      setCatId("")
+      setDestino({ tipo: "categoria", id: "" })
       setMonto("")
       setError("")
     }
   }
 
   async function guardar() {
-    if (!catId) return setError("Elegí una categoría")
+    if (!destino.id)
+      return setError(destino.tipo === "categoria" ? "Elegí una categoría" : "Elegí una etiqueta")
     if ((aCentavos(monto, moneda) ?? 0) <= 0) return setError("Poné un monto")
-    await onGuardar(catId, monto)
+    await onGuardar(destino.id, monto)
     cambiar(false)
   }
 
   return (
     <Hoja abierta={abierta} onOpenChange={cambiar} titulo="Agregar tope">
       <div className="space-y-3">
-        <Campo etiqueta="Categoría">
-          <SelectorCategoria categorias={candidatas} valor={catId} onCambio={setCatId} />
-        </Campo>
+        <SelectorDestinoTope
+          categorias={candidatas}
+          etiquetas={etiquetas}
+          valor={destino}
+          onCambio={setDestino}
+        />
         <Campo etiqueta={`Tope del mes (${moneda})`}>
           <CampoMonto
             moneda={moneda}

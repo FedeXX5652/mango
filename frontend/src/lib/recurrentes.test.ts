@@ -223,6 +223,7 @@ describe("sobresPendientes", () => {
   const sobre = (p: Partial<ReglaSobre> = {}): ReglaSobre => ({
     id: "s1",
     category_id: "comida",
+    tag_id: null,
     amount: 80000,
     currency: "ARS",
     active: 1,
@@ -249,6 +250,22 @@ describe("sobresPendientes", () => {
       new Set(["comida|ARS"]),
     )
     expect(r.map((s) => s.currency)).toEqual(["USD"])
+  })
+
+  it("un tope de etiqueta lleva tag_id y no choca con uno de categoria", () => {
+    const r = sobresPendientes(
+      [sobre({ id: "s2", category_id: null, tag_id: "viaje" })],
+      "2026-09-13",
+      new Set(["comida|ARS"]),
+    )
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ category_id: null, tag_id: "viaje" })
+    const ya = sobresPendientes(
+      [sobre({ category_id: null, tag_id: "viaje" })],
+      "2026-09-13",
+      new Set(["viaje|ARS"]),
+    )
+    expect(ya).toEqual([])
   })
 
   it("una regla pausada no crea nada", () => {

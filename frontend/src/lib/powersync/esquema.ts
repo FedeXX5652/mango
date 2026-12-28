@@ -131,13 +131,15 @@ const transactions = new Table(
   { indexes: { por_fecha: ["occurred_at"], por_cuenta: ["account_id"], por_grupo: ["group_id"] } },
 )
 
-// Asignacion de un mes a un sobre (categoria). Ver 3.6 / 0004.
+// Asignacion de un mes a un tope: de una categoria (sobre) o de una etiqueta
+// (solo mide, no reserva plata). Ver 3.6 / 0004.
 const budgets = new Table(
   {
     owner_id: column.text,
     // Ambito de grupo (fase 3b.3, ver 0015): con group_id es del grupo.
     group_id: column.text,
     category_id: column.text,
+    tag_id: column.text,
     period_start: column.text,
     amount: column.integer,
     currency: column.text,
@@ -152,6 +154,7 @@ const budgets = new Table(
 const budget_rules = new Table({
   owner_id: column.text,
   category_id: column.text,
+  tag_id: column.text,
   amount: column.integer,
   currency: column.text,
   active: column.integer,

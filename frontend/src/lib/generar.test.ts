@@ -29,8 +29,8 @@ describe("generar recurrentes vencidas", () => {
       CREATE TABLE accounts (id, group_id);
       INSERT INTO accounts VALUES ('cta', NULL), ('conjunta', 'g');
       CREATE TABLE transaction_splits (id, transaction_id, user_id, amount);
-      CREATE TABLE budget_rules (id, category_id, amount, currency, active, deleted_at);
-      CREATE TABLE budgets (id, category_id, period_start, amount, currency, deleted_at);
+      CREATE TABLE budget_rules (id, category_id, tag_id, amount, currency, active, deleted_at);
+      CREATE TABLE budgets (id, category_id, tag_id, period_start, amount, currency, deleted_at);
       CREATE TABLE groups (id, default_split, deleted_at);
       CREATE TABLE group_members (group_id, user_id, deleted_at);
       INSERT INTO groups VALUES ('g', '{"yo": 3, "otra": 2}', NULL);
@@ -93,5 +93,14 @@ describe("generar recurrentes vencidas", () => {
       { visibility: "private", group_id: null },
     ])
     expect(sq.prepare("SELECT count(*) AS n FROM transaction_splits").get()).toEqual({ n: 0 })
+  })
+
+  it("la regla de una etiqueta crea su tope del mes una sola vez", async () => {
+    sq.exec("INSERT INTO budget_rules VALUES ('b1', NULL, 'viaje', 5000, 'ARS', 1, NULL)")
+    expect((await generarVencidas(db, "2026-11-03")).sobres).toBe(1)
+    expect(sq.prepare("SELECT category_id, tag_id, amount FROM budgets").all()).toEqual([
+      { category_id: null, tag_id: "viaje", amount: 5000 },
+    ])
+    expect((await generarVencidas(db, "2026-11-04")).sobres).toBe(0)
   })
 })

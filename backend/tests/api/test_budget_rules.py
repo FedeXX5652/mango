@@ -120,3 +120,54 @@ async def test_dos_reglas_para_el_mismo_sobre_en_monedas_distintas(api: SimpleNa
     resp = await api.client.post("/api/v1/budget-rules", json=_payload(cat, currency="USD"))
     assert resp.status_code == 422
     assert "moneda" in resp.json()["detail"]
+
+
+async def _tag(api: SimpleNamespace, **over) -> str:
+    r = await api.client.post(
+        "/api/v1/tags", json={"id": str(uuid.uuid4()), "name": "Viaje", **over}
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _payload_tag(tag_id: str, **over) -> dict:
+    p = _payload("x", **over)
+    del p["category_id"]
+    return {**p, "tag_id": tag_id}
+
+
+async def test_regla_por_etiqueta(api: SimpleNamespace) -> None:
+    tag = await _tag(api)
+    r = await api.client.post("/api/v1/budget-rules", json=_payload_tag(tag))
+    assert r.status_code == 201, r.text
+    assert r.json()["tag_id"] == tag
+    assert (
+        await api.client.post("/api/v1/budget-rules", json=_payload_tag(tag))
+    ).status_code == 422
+    otra = await _tag(api, name="Casa")
+    assert (
+        await api.client.post("/api/v1/budget-rules", json=_payload_tag(otra))
+    ).status_code == 201
+
+
+async def test_regla_etiqueta_de_otro_ambito_se_rechaza(api: SimpleNamespace) -> None:
+    gid = str(uuid.uuid4())
+    assert (
+        await api.client.post("/api/v1/groups", json={"id": gid, "name": "Casa"})
+    ).status_code == 201
+    del_grupo = await _tag(api, group_id=gid)
+    for tag in (del_grupo, str(uuid.uuid4())):
+        r = await api.client.post("/api/v1/budget-rules", json=_payload_tag(tag))
+        assert r.status_code == 422
+        assert "etiqueta no existe" in r.json()["detail"]
+
+
+async def test_regla_con_ambos_o_ninguno_se_rechaza(api: SimpleNamespace) -> None:
+    cat = await _category(api)
+    tag = await _tag(api)
+    ambos = await api.client.post("/api/v1/budget-rules", json=_payload(cat, tag_id=tag))
+    ninguno = await api.client.post(
+        "/api/v1/budget-rules", json={**_payload(cat), "category_id": None}
+    )
+    assert ambos.status_code == 422
+    assert ninguno.status_code == 422

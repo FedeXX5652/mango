@@ -13,6 +13,7 @@ import { Monto } from "@/componentes/Monto"
 import { Esqueleto, PantallaLista } from "@/componentes/ui/cargando"
 import { ENLACE_SECCION } from "@/componentes/ui/enlaceSeccion"
 import { TarjetaResumen } from "@/componentes/TarjetaResumen"
+import { TarjetaTopes } from "@/componentes/TarjetaTopes"
 import { TarjetaGrupos } from "@/componentes/grupo/TarjetaGrupos"
 import { Vacio } from "@/componentes/Vacio"
 import { EncabezadoEspacio } from "@/componentes/SelectorEspacio"
@@ -206,6 +207,9 @@ export function Inicio() {
                 })}
               </div>
             </section>
+
+            {/* Los 3 topes mas gastados del mes (si hay topes). */}
+            <TarjetaTopes />
 
             {/* Cada grupo con como quede yo (0026). */}
             <TarjetaGrupos />
