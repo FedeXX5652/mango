@@ -41,7 +41,12 @@ async def update_rule(
     rule = await crud.get_rule(session, owner_id, rule_id)
     if rule is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND)
-    return await crud.update_rule(session, rule, data)
+    try:
+        return await crud.update_rule(session, owner_id, rule, data)
+    except DomainError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
 
 
 @router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)

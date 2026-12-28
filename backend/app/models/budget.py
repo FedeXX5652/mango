@@ -9,6 +9,7 @@ from sqlalchemy import (
     Date,
     ForeignKey,
     Index,
+    Integer,
     Text,
     text,
 )
@@ -16,6 +17,23 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
 from app.models._base import IdMixin, TimestampMixin
+
+
+class BudgetBucket(Base, IdMixin, TimestampMixin):
+    """Bolsillo: agrupa topes personales y les pone una meta como porcentaje del
+    ingreso (50/30/20). Dos niveles: bolsillo -> topes. Solo mide y ordena; no
+    mueve plata. `percent` en puntos basicos (5000 = 50%)."""
+
+    __tablename__ = "budget_buckets"
+
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    percent: Mapped[int] = mapped_column(Integer, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+
+    __table_args__ = (
+        CheckConstraint("percent BETWEEN 0 AND 10000", name="budget_buckets_percent_chk"),
+    )
 
 
 class Budget(Base, IdMixin, TimestampMixin):
@@ -31,6 +49,7 @@ class Budget(Base, IdMixin, TimestampMixin):
     # plata): exactamente una de las dos (budgets_destino_chk).
     category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("categories.id"))
     tag_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tags.id"))
+    bucket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("budget_buckets.id"))
     # Primer dia del mes.
     period_start: Mapped[date] = mapped_column(Date, nullable=False)
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
@@ -82,6 +101,7 @@ class BudgetRule(Base, IdMixin, TimestampMixin):
     group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("groups.id"))
     category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("categories.id"))
     tag_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tags.id"))
+    bucket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("budget_buckets.id"))
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))

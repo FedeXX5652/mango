@@ -181,11 +181,13 @@ async def test_tope_etiqueta_de_otro_ambito_se_rechaza(api: SimpleNamespace) -> 
     personal = await _tag(api)
     del_grupo = await _tag(api, name="Casa", group_id=gid)
     r1 = await api.client.post("/api/v1/budgets", json=_payload_tag(personal, group_id=gid))
-    r2 = await api.client.post("/api/v1/budgets", json=_payload_tag(del_grupo))
     r3 = await api.client.post("/api/v1/budgets", json=_payload_tag(str(uuid.uuid4())))
-    for r in (r1, r2, r3):
+    for r in (r1, r3):
         assert r.status_code == 422
     assert "etiqueta no existe" in r1.json()["detail"]
+    # Un tope personal si puede medir una etiqueta de mi grupo (1.17.0).
+    r2 = await api.client.post("/api/v1/budgets", json=_payload_tag(del_grupo))
+    assert r2.status_code == 201, r2.text
 
 
 async def test_tope_con_ambos_o_ninguno_se_rechaza(api: SimpleNamespace) -> None:

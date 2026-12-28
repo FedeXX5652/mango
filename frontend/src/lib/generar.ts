@@ -82,7 +82,7 @@ const SQL_REPARTOS = `
   WHERE g.deleted_at IS NULL`
 
 const SQL_REGLAS_SOBRE = `
-  SELECT id, category_id, tag_id, amount, currency, active
+  SELECT id, category_id, tag_id, bucket_id, amount, currency, active
   FROM budget_rules WHERE deleted_at IS NULL AND active = 1`
 
 // Los sobres que ya tiene el mes, sea de una corrida anterior o cargados a mano.
@@ -185,9 +185,9 @@ export async function generarVencidas(
     }
     for (const s of sobres) {
       await tx.execute(
-        `INSERT INTO budgets (id, category_id, tag_id, period_start, amount, currency)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [s.id, s.category_id, s.tag_id, s.period_start, s.amount, s.currency],
+        `INSERT INTO budgets (id, category_id, tag_id, bucket_id, period_start, amount, currency)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [s.id, s.category_id, s.tag_id, s.bucket_id, s.period_start, s.amount, s.currency],
       )
     }
   })

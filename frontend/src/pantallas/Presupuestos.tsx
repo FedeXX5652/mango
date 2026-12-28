@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Pencil,
   PiggyBank,
   Plus,
   Repeat,
@@ -20,19 +21,30 @@ import { SelectorMoneda } from "@/componentes/SelectorMoneda"
 import { Button } from "@/componentes/ui/button"
 import { BarraTope } from "@/componentes/BarraTope"
 import { type DestinoTope, SelectorDestinoTope } from "@/componentes/SelectorDestinoTope"
+import { SelectorEntidad } from "@/componentes/SelectorEntidad"
 import { Campo } from "@/componentes/ui/campo"
 import { Confirmar } from "@/componentes/ui/confirmar"
 import { Desplegable } from "@/componentes/ui/desplegable"
 import { Hoja } from "@/componentes/ui/hoja"
+import { Input } from "@/componentes/ui/input"
 import { Interruptor } from "@/componentes/ui/interruptor"
 import { CabeceraPestana } from "@/componentes/SelectorEspacio"
 import { useColoresTokens } from "@/hooks/useColoresTokens"
 import { anunciar } from "@/lib/anuncios"
+import {
+  type Bolsillo,
+  agruparPorBolsillo,
+  basisDeTexto,
+  metaDelBolsillo,
+  textoDeBasis,
+} from "@/lib/bolsillos"
 import { ordenarJerarquico, SIN_AJUSTE } from "@/lib/categorias"
 import { aCentavos, aTextoEditable, formatearCentavos, formatearMonto } from "@/lib/dinero"
 import { useMonedaBase } from "@/hooks/monedaBase"
 import { mesAnio } from "@/lib/fecha"
+import { TX_GRUPO } from "@/lib/lente"
 import { monedaPorDefecto, ordenarMonedas } from "@/lib/monedas"
+import { usuarioActualId } from "@/lib/sesion"
 import { promedioUltimosMeses, ritmoDelMes } from "@/lib/topes"
 import { type EntradaSobre, type SaldoSobre, calcularMes } from "@/lib/sobres"
 import { uuidv4 } from "@/lib/uuid"
@@ -44,12 +56,15 @@ interface Cat {
   parent_id: string | null
   icon: string | null
   rollover: number | null
+  // Nombre del grupo, si es una categoria de un grupo mio (solo se mide).
+  grupo?: string | null
 }
 // Un tope es de una categoria (sobre) o de una etiqueta (solo mide): una de las dos es null.
 interface BudgetRow {
   id: string
   category_id: string | null
   tag_id: string | null
+  bucket_id: string | null
   period_start: string
   amount: number
 }
@@ -62,6 +77,7 @@ interface ReglaAutoRow {
   id: string
   category_id: string | null
   tag_id: string | null
+  bucket_id: string | null
   amount: number
   active: number
 }
@@ -69,6 +85,41 @@ interface ReglaAutoRow {
 interface TagRow {
   id: string
   name: string
+  grupo: string | null
+}
+
+// Lo que salio de MIS cuentas en categorias y etiquetas de un grupo, en el mes:
+// lo que cargue yo (lo que puse) mas lo que otros cargaron y puse yo (0032). El
+// movimiento que se crea al que pago (`paid_for_id`) ya esta en las filas de
+// `transaction_payers`: no se cuenta dos veces.
+const FILTRO_GASTO = `t.kind='expense' AND t.status='confirmed' AND t.deleted_at IS NULL
+  AND t.currency = ? AND t.occurred_at >= ? AND t.occurred_at < ?`
+const SQL_GASTO_GRUPO = `
+  SELECT destino, SUM(total) AS total FROM (
+    SELECT t.category_id AS destino, COALESCE(t.amount_owner, t.amount) AS total FROM transactions t
+    WHERE ${FILTRO_GASTO} AND t.paid_for_id IS NULL
+      AND t.category_id IN (SELECT id FROM categories WHERE group_id IS NOT NULL)
+    UNION ALL
+    SELECT tt.tag_id, COALESCE(t.amount_owner, t.amount) FROM transactions t
+    JOIN transaction_tags tt ON tt.transaction_id = t.id AND tt.deleted_at IS NULL
+    WHERE ${FILTRO_GASTO} AND t.paid_for_id IS NULL
+      AND tt.tag_id IN (SELECT id FROM tags WHERE group_id IS NOT NULL)
+    UNION ALL
+    SELECT t.category_id, p.amount FROM transaction_payers p
+    JOIN ${TX_GRUPO} t ON t.id = p.transaction_id
+    WHERE ${FILTRO_GASTO} AND p.user_id = ? AND p.deleted_at IS NULL AND t.category_id IS NOT NULL
+    UNION ALL
+    SELECT tt.tag_id, p.amount FROM transaction_payers p
+    JOIN ${TX_GRUPO} t ON t.id = p.transaction_id
+    JOIN transaction_tags tt ON tt.transaction_id = t.id AND tt.deleted_at IS NULL
+    WHERE ${FILTRO_GASTO} AND p.user_id = ? AND p.deleted_at IS NULL
+  ) GROUP BY destino`
+
+// Un tope que solo mide (etiqueta o categoria de grupo), con su bolsillo.
+interface TopeMide {
+  cat: Cat
+  saldo: SaldoSobre
+  bucket_id: string | null
 }
 
 // La clave de un tope en los mapas: su categoria o su etiqueta (ids unicos).
@@ -86,6 +137,11 @@ export function Presupuestos() {
   const [anio, setAnio] = useState(hoy.getFullYear())
   const [mes, setMes] = useState(hoy.getMonth())
   const [agregando, setAgregando] = useState(false)
+  const [bolsilloEd, setBolsilloEd] = useState<{
+    id: string | null
+    nombre: string
+    pct: string
+  } | null>(null)
 
   // El sobre es categoria + moneda + mes (ver 0005): la pantalla presupuesta
   // UNA moneda a la vez, con su propio "por asignar". Solo se ofrecen las
@@ -119,7 +175,7 @@ export function Presupuestos() {
   )
   const catById = useMemo(() => new Map(categorias.map((c) => [c.id, c])), [categorias])
   const { data: budgetRows, isLoading: cargaBudgets } = useQuery<BudgetRow>(
-    "SELECT id, category_id, tag_id, period_start, amount FROM budgets WHERE group_id IS NULL AND deleted_at IS NULL AND currency = ?",
+    "SELECT id, category_id, tag_id, bucket_id, period_start, amount FROM budgets WHERE group_id IS NULL AND deleted_at IS NULL AND currency = ?",
     [moneda],
   )
   const { data: gastoRows } = useQuery<GastoRow>(
@@ -128,15 +184,43 @@ export function Presupuestos() {
     [moneda],
   )
   const { data: reglaRows } = useQuery<ReglaAutoRow>(
-    "SELECT id, category_id, tag_id, amount, active FROM budget_rules WHERE deleted_at IS NULL AND currency = ?",
+    "SELECT id, category_id, tag_id, bucket_id, amount, active FROM budget_rules WHERE deleted_at IS NULL AND currency = ?",
     [moneda],
   )
   const reglaPorCat = useMemo(() => new Map(reglaRows.map((r) => [destinoDe(r), r])), [reglaRows])
-  // Etiquetas personales y lo gastado con cada una este mes (en cualquier
-  // categoria: un gasto puede contar en un tope de categoria y en uno de etiqueta).
+  // Etiquetas (personales y de mis grupos) y lo gastado con cada una este mes (en
+  // cualquier categoria: un gasto puede contar en un tope de categoria y en uno
+  // de etiqueta).
   const { data: etiquetas } = useQuery<TagRow>(
-    "SELECT id, name FROM tags WHERE deleted_at IS NULL AND archived = 0 AND group_id IS NULL ORDER BY name",
+    `SELECT t.id, t.name, g.name AS grupo FROM tags t LEFT JOIN groups g ON g.id = t.group_id
+     WHERE t.deleted_at IS NULL AND t.archived = 0 ORDER BY t.name`,
   )
+  // Categorias de gasto de mis grupos: un tope personal puede medirlas.
+  const { data: categoriasGrupo } = useQuery<Cat>(
+    `SELECT id, name, parent_id, rollover, icon,
+            (SELECT name FROM groups g WHERE g.id = categories.group_id) AS grupo
+     FROM categories WHERE kind='expense' AND group_id IS NOT NULL AND deleted_at IS NULL AND archived = 0 AND ${SIN_AJUSTE}`,
+  )
+  const { data: bolsillos } = useQuery<Bolsillo>(
+    "SELECT id, name, percent, sort_order FROM budget_buckets WHERE deleted_at IS NULL",
+  )
+  const inicioMesISO = new Date(anio, mes, 1).toISOString()
+  const yo = usuarioActualId()
+  const { data: gastoGrupoRows } = useQuery<{ destino: string; total: number }>(SQL_GASTO_GRUPO, [
+    ...[moneda, inicioMesISO, finMesISO, moneda, inicioMesISO, finMesISO],
+    ...[moneda, inicioMesISO, finMesISO, yo, moneda, inicioMesISO, finMesISO, yo],
+  ])
+  // Ingreso del mes en esta moneda, en cuentas dentro del presupuesto: la base de
+  // la meta de cada bolsillo.
+  const { data: ingresoRows } = useQuery<{ ingreso: number }>(
+    `SELECT COALESCE(SUM(COALESCE(t.amount_account, t.amount)), 0) AS ingreso
+     FROM transactions t JOIN accounts a ON a.id = t.account_id
+     WHERE t.kind='income' AND t.status='confirmed' AND t.deleted_at IS NULL
+       AND COALESCE(a.off_budget,0)=0 AND a.owner_id IS NOT NULL AND a.deleted_at IS NULL
+       AND a.currency = ? AND t.occurred_at >= ? AND t.occurred_at < ?`,
+    [moneda, inicioMesISO, finMesISO],
+  )
+  const ingreso = ingresoRows[0]?.ingreso ?? 0
   const { data: gastoEtiquetaRows } = useQuery<{ tag_id: string; total: number }>(
     `SELECT tt.tag_id, SUM(COALESCE(t.amount_owner, t.amount)) AS total FROM transactions t
      JOIN transaction_tags tt ON tt.transaction_id = t.id AND tt.deleted_at IS NULL
@@ -191,6 +275,14 @@ export function Presupuestos() {
     for (const b of budgetRows) m.set(`${destinoDe(b)}|${b.period_start.slice(0, 7)}`, b.amount)
     return m
   }, [budgetRows])
+  // A que bolsillo va cada tope: el de su fila mas reciente (las de todos los
+  // meses se mueven juntas).
+  const bucketPorDestino = useMemo(() => {
+    const m = new Map<string, string | null>()
+    for (const b of [...budgetRows].sort((a, c) => a.period_start.localeCompare(c.period_start)))
+      m.set(destinoDe(b), b.bucket_id)
+    return m
+  }, [budgetRows])
   const budgetIdPorClave = useMemo(() => {
     const m = new Map<string, string>()
     for (const b of budgetRows) m.set(`${destinoDe(b)}|${b.period_start.slice(0, 7)}`, b.id)
@@ -231,28 +323,44 @@ export function Presupuestos() {
   )
   // Los topes de etiqueta miden, no reservan: quedan fuera de calcularMes (y de
   // "Por asignar", asignado y fondos) y no tienen arrastre.
+  // Tambien miden (y no reservan) los topes personales sobre categorias de un grupo.
   const etiquetaPorId = useMemo(() => new Map(etiquetas.map((t) => [t.id, t])), [etiquetas])
-  const topesEtiqueta = useMemo(() => {
+  const topesMiden = useMemo<TopeMide[]>(() => {
     const gasto = new Map(gastoEtiquetaRows.map((g) => [g.tag_id, g.total]))
-    return etiquetas
-      .filter((t) => etiquetaIds.has(t.id))
-      .map((t) => {
-        const assigned = asignado.get(`${t.id}|${mesKey}`) ?? 0
-        const spent = gasto.get(t.id) ?? 0
-        const saldo: SaldoSobre = {
-          categoryId: t.id,
-          assigned,
-          spent,
-          carry: 0,
-          balance: assigned - spent,
-        }
-        return {
-          cat: { id: t.id, name: t.name, parent_id: null, icon: null, rollover: null },
-          saldo,
-        }
-      })
-  }, [etiquetas, etiquetaIds, gastoEtiquetaRows, asignado, mesKey])
+    for (const g of gastoGrupoRows) gasto.set(g.destino, g.total)
+    return [
+      ...etiquetas.filter((t) => etiquetaIds.has(t.id)),
+      ...categoriasGrupo.filter((c) => sobreIds.has(c.id)),
+    ].map((t) => {
+      const assigned = asignado.get(`${t.id}|${mesKey}`) ?? 0
+      const spent = gasto.get(t.id) ?? 0
+      const saldo: SaldoSobre = {
+        categoryId: t.id,
+        assigned,
+        spent,
+        carry: 0,
+        balance: assigned - spent,
+      }
+      const nombre = t.grupo ? `${t.name} · ${t.grupo}` : t.name
+      return {
+        cat: { id: t.id, name: nombre, parent_id: null, icon: null, rollover: null },
+        saldo,
+        bucket_id: bucketPorDestino.get(t.id) ?? null,
+      }
+    })
+  }, [
+    etiquetas,
+    etiquetaIds,
+    categoriasGrupo,
+    sobreIds,
+    gastoEtiquetaRows,
+    gastoGrupoRows,
+    asignado,
+    mesKey,
+    bucketPorDestino,
+  ])
   const etiquetasLibres = etiquetas.filter((t) => !etiquetaIds.has(t.id))
+  const catsGrupoLibres = categoriasGrupo.filter((c) => !sobreIds.has(c.id))
   const ritmo = ritmoDelMes(anio, mes)
 
   // Arranca lleno: sin topes este mes, el promedio de los ultimos 3 meses.
@@ -295,8 +403,8 @@ export function Presupuestos() {
       await db.execute("UPDATE budgets SET amount = ? WHERE id = ?", [centavos, existente])
     } else {
       await db.execute(
-        `INSERT INTO budgets (id, ${columna(catId)}, period_start, amount, currency) VALUES (?, ?, ?, ?, ?)`,
-        [uuidv4(), catId, periodStart, centavos, moneda],
+        `INSERT INTO budgets (id, ${columna(catId)}, bucket_id, period_start, amount, currency) VALUES (?, ?, ?, ?, ?, ?)`,
+        [uuidv4(), catId, bucketPorDestino.get(catId) ?? null, periodStart, centavos, moneda],
       )
     }
     // Si el sobre tiene asignacion automatica, la regla sigue al monto asignado.
@@ -310,6 +418,47 @@ export function Presupuestos() {
     const col = columna(catId)
     await db.execute(`DELETE FROM budgets WHERE ${col} = ? AND currency = ?`, [catId, moneda])
     await db.execute(`DELETE FROM budget_rules WHERE ${col} = ? AND currency = ?`, [catId, moneda])
+  }
+  // Mueve un tope (todos sus meses y su regla automatica) a un bolsillo, o a
+  // ninguno con "".
+  async function mover(destinoId: string, bucketId: string) {
+    const col = columna(destinoId)
+    const valor = bucketId || null
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        `UPDATE budgets SET bucket_id = ? WHERE ${col} = ? AND currency = ? AND group_id IS NULL`,
+        [valor, destinoId, moneda],
+      )
+      await tx.execute(`UPDATE budget_rules SET bucket_id = ? WHERE ${col} = ? AND currency = ?`, [
+        valor,
+        destinoId,
+        moneda,
+      ])
+    })
+  }
+  async function guardarBolsillo(id: string | null, nombre: string, basis: number) {
+    if (id) {
+      await db.execute("UPDATE budget_buckets SET name = ?, percent = ? WHERE id = ?", [
+        nombre,
+        basis,
+        id,
+      ])
+    } else {
+      await db.execute(
+        "INSERT INTO budget_buckets (id, name, percent, sort_order) VALUES (?, ?, ?, ?)",
+        [uuidv4(), nombre, basis, bolsillos.length],
+      )
+    }
+    setBolsilloEd(null)
+  }
+  // Sus topes quedan en "Sin bolsillo".
+  async function borrarBolsillo(id: string) {
+    await db.writeTransaction(async (tx) => {
+      await tx.execute("UPDATE budgets SET bucket_id = NULL WHERE bucket_id = ?", [id])
+      await tx.execute("UPDATE budget_rules SET bucket_id = NULL WHERE bucket_id = ?", [id])
+      await tx.execute("DELETE FROM budget_buckets WHERE id = ?", [id])
+    })
+    setBolsilloEd(null)
   }
   async function toggleAhorro(catId: string, rollover: boolean) {
     await db.execute("UPDATE categories SET rollover = ? WHERE id = ?", [rollover ? 1 : 0, catId])
@@ -326,8 +475,8 @@ export function Presupuestos() {
         ])
       } else {
         await db.execute(
-          `INSERT INTO budget_rules (id, ${columna(catId)}, amount, currency, active) VALUES (?, ?, ?, ?, 1)`,
-          [uuidv4(), catId, monto, moneda],
+          `INSERT INTO budget_rules (id, ${columna(catId)}, bucket_id, amount, currency, active) VALUES (?, ?, ?, ?, ?, 1)`,
+          [uuidv4(), catId, bucketPorDestino.get(catId) ?? null, monto, moneda],
         )
       }
     } else if (regla) {
@@ -368,22 +517,53 @@ export function Presupuestos() {
   const etiquetaMes = mesAnio(anio, mes)
 
   // Agrupacion: padre es hoja y grupo. Raiz = parent_id ?? id.
-  const raices = useMemo(() => {
+  const raicesDe = (cats: Cat[]) => {
     const m = new Map<string, Cat[]>()
-    for (const s of sobreCats) {
+    for (const s of cats) {
       const root = s.parent_id ?? s.id
       if (!m.has(root)) m.set(root, [])
       m.get(root)!.push(s)
     }
     return [...m.entries()]
-  }, [sobreCats])
+  }
+  // Una seccion por bolsillo y "Sin bolsillo": sus topes de categoria (que
+  // reservan) y los que solo miden.
+  const secciones = useMemo(() => {
+    const deSobres = agruparPorBolsillo(
+      bolsillos,
+      sobreCats.map((c) => ({ ...c, bucket_id: bucketPorDestino.get(c.id) ?? null })),
+    )
+    const deMiden = agruparPorBolsillo(bolsillos, topesMiden)
+    return deSobres.map((s, i) => ({
+      bolsillo: s.bolsillo,
+      sobres: s.items,
+      miden: deMiden[i].items,
+    }))
+  }, [bolsillos, sobreCats, topesMiden, bucketPorDestino])
+  const opcionesBolsillo = bolsillos.map((b) => ({ id: b.id, nombre: b.name }))
+  const filaProps = (cat: Cat, saldo = saldoPorId.get(cat.id)) => ({
+    cat,
+    saldo,
+    asignadoSel: asignadoSel(cat.id),
+    autoOn: reglaPorCat.get(cat.id)?.active === 1,
+    ritmo,
+    moneda,
+    bolsillos: opcionesBolsillo,
+    bucketId: bucketPorDestino.get(cat.id) ?? "",
+    onAsignar: asignar,
+    onQuitar: quitarSobre,
+    onAhorro: toggleAhorro,
+    onToggleAuto: toggleAuto,
+    onMover: mover,
+  })
 
   const noSobres = ordenarJerarquico(
     categorias,
     new Set(categorias.filter((c) => !sobreIds.has(c.id)).map((c) => c.id)),
   )
 
-  const sinCandidatas = noSobres.length === 0 && etiquetasLibres.length === 0
+  const sinCandidatas =
+    noSobres.length === 0 && etiquetasLibres.length === 0 && catsGrupoLibres.length === 0
   const cargando = cargaCats || cargaBudgets || cargaFondos
   // El umbral solo decide si el esqueleto se VE; el corte es `cargando`.
   const mostrarEsqueleto = useDemora(cargando)
@@ -520,11 +700,12 @@ export function Presupuestos() {
       <Hoja abierta={agregando} onOpenChange={setAgregando} titulo="Agregar tope">
         <FormAgregar
           moneda={moneda}
-          candidatas={noSobres}
+          candidatas={[...noSobres, ...catsGrupoLibres]}
           etiquetas={etiquetasLibres}
           onCerrar={() => setAgregando(false)}
           onAgregar={async (id, ahorro, centavos) => {
-            if (ahorro) await toggleAhorro(id, true)
+            // El arrastre es de la categoria: las de un grupo solo se miden.
+            if (ahorro && !catsGrupoLibres.some((c) => c.id === id)) await toggleAhorro(id, true)
             await asignar(id, centavos)
             setAgregando(false)
           }}
@@ -560,108 +741,138 @@ export function Presupuestos() {
         </div>
       )}
 
-      {sobreCats.length === 0 && topesEtiqueta.length === 0 ? (
+      {bolsillos.length === 0 ? (
+        <div className="space-y-2 rounded-xl bg-card p-4 shadow-tarjeta">
+          <h2 className="font-medium">Bolsillos</h2>
+          <p className="text-xs text-muted-foreground">
+            Un bolsillo agrupa topes y les pone una meta como porcentaje de tu ingreso del mes (por
+            ejemplo, 50% para necesidades). Armá los tuyos.
+          </p>
+          <Button
+            variant="secondary"
+            className="w-full"
+            onClick={() => setBolsilloEd({ id: null, nombre: "", pct: "" })}
+          >
+            <Plus className="h-4 w-4" /> Nuevo bolsillo
+          </Button>
+        </div>
+      ) : (
+        <Button
+          variant="ghost"
+          className="w-full"
+          onClick={() => setBolsilloEd({ id: null, nombre: "", pct: "" })}
+        >
+          <Plus className="h-4 w-4" /> Nuevo bolsillo
+        </Button>
+      )}
+      <Hoja
+        abierta={bolsilloEd !== null}
+        onOpenChange={(o) => !o && setBolsilloEd(null)}
+        titulo={bolsilloEd?.id ? "Editar bolsillo" : "Nuevo bolsillo"}
+      >
+        {bolsilloEd && (
+          <FormBolsillo
+            inicial={bolsilloEd}
+            onCerrar={() => setBolsilloEd(null)}
+            onGuardar={guardarBolsillo}
+            onBorrar={borrarBolsillo}
+          />
+        )}
+      </Hoja>
+
+      {sobreCats.length === 0 && topesMiden.length === 0 ? (
         <p className="p-8 text-center text-sm text-muted-foreground">
           Un tope es la plata que reservás para una categoría este mes. Agregá uno para empezar.
         </p>
       ) : (
-        <div className="space-y-4">
-          {raices.map(([rootId, miembros]) => {
-            const rootCat = catById.get(rootId)
-            const hijos = miembros.filter((m) => m.parent_id === rootId)
-            const rootEsSobre = miembros.some((m) => m.id === rootId)
-            if (hijos.length === 0 && rootEsSobre && rootCat) {
-              return (
-                <FilaSobre
-                  key={rootId}
-                  cat={rootCat}
-                  saldo={saldoPorId.get(rootId)}
-                  asignadoSel={asignadoSel(rootId)}
-                  autoOn={reglaPorCat.get(rootId)?.active === 1}
-                  ritmo={ritmo}
-                  moneda={moneda}
-                  onAsignar={asignar}
-                  onQuitar={quitarSobre}
-                  onAhorro={toggleAhorro}
-                  onToggleAuto={toggleAuto}
-                />
-              )
-            }
-            const asigTot = miembros.reduce((s, m) => s + (saldoPorId.get(m.id)?.assigned ?? 0), 0)
-            const gastTot = miembros.reduce((s, m) => s + (saldoPorId.get(m.id)?.spent ?? 0), 0)
+        <div className="space-y-6">
+          {secciones.map(({ bolsillo, sobres, miden }) => {
+            if (!bolsillo && sobres.length === 0 && miden.length === 0) return null
+            const asig = sobres.reduce((t, c) => t + (saldoPorId.get(c.id)?.assigned ?? 0), 0)
+            const gast = sobres.reduce((t, c) => t + (saldoPorId.get(c.id)?.spent ?? 0), 0)
             return (
-              <div key={rootId} className="space-y-1">
-                <div className="flex items-center justify-between px-1 text-sm font-semibold">
-                  <span>{rootCat?.name ?? "—"}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {formatearMonto(asigTot, { moneda })} · {formatearMonto(gastTot, { moneda })}{" "}
-                    gastado
-                  </span>
-                </div>
-                <div className="divide-y divide-border overflow-hidden rounded-xl bg-card shadow-tarjeta">
-                  {rootEsSobre && rootCat && (
-                    <FilaSobre
-                      enGrupo
-                      cat={rootCat}
-                      // Lo que va a la categoria padre y no a una hija.
-                      nombre="General"
-                      saldo={saldoPorId.get(rootId)}
-                      asignadoSel={asignadoSel(rootId)}
-                      autoOn={reglaPorCat.get(rootId)?.active === 1}
-                      ritmo={ritmo}
-                      moneda={moneda}
-                      onAsignar={asignar}
-                      onQuitar={quitarSobre}
-                      onAhorro={toggleAhorro}
-                      onToggleAuto={toggleAuto}
-                    />
-                  )}
-                  {hijos.map((h) => (
-                    <FilaSobre
-                      key={h.id}
-                      cat={h}
-                      enGrupo
-                      saldo={saldoPorId.get(h.id)}
-                      asignadoSel={asignadoSel(h.id)}
-                      autoOn={reglaPorCat.get(h.id)?.active === 1}
-                      ritmo={ritmo}
-                      moneda={moneda}
-                      onAsignar={asignar}
-                      onQuitar={quitarSobre}
-                      onAhorro={toggleAhorro}
-                      onToggleAuto={toggleAuto}
-                    />
-                  ))}
-                </div>
-              </div>
+              <section key={bolsillo?.id ?? "sin"} className="space-y-4">
+                {bolsillo ? (
+                  <div className="space-y-1 rounded-xl bg-card p-3 shadow-tarjeta">
+                    <div className="flex items-center gap-2">
+                      <h2 className="min-w-0 flex-1 truncate font-semibold">
+                        {bolsillo.name} · {textoDeBasis(bolsillo.percent)}%
+                      </h2>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Editar ${bolsillo.name}`}
+                        onClick={() =>
+                          setBolsilloEd({
+                            id: bolsillo.id,
+                            nombre: bolsillo.name,
+                            pct: textoDeBasis(bolsillo.percent),
+                          })
+                        }
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Meta del mes:{" "}
+                      {formatearMonto(metaDelBolsillo(ingreso, bolsillo.percent), { moneda })} ·
+                      asignado {formatearMonto(asig, { moneda })} · gastado{" "}
+                      {formatearMonto(gast, { moneda })}
+                    </p>
+                    <BarraTope gastado={gast} tope={asig} ritmo={ritmo} />
+                  </div>
+                ) : (
+                  bolsillos.length > 0 && (
+                    <h2 className="px-1 text-sm font-semibold">Sin bolsillo</h2>
+                  )
+                )}
+                {raicesDe(sobres).map(([rootId, miembros]) => {
+                  const rootCat = catById.get(rootId)
+                  const hijos = miembros.filter((m) => m.parent_id === rootId)
+                  const rootEsSobre = miembros.some((m) => m.id === rootId)
+                  if (hijos.length === 0 && rootEsSobre && rootCat) {
+                    return <FilaSobre key={rootId} {...filaProps(rootCat)} />
+                  }
+                  const asigTot = miembros.reduce(
+                    (t, m) => t + (saldoPorId.get(m.id)?.assigned ?? 0),
+                    0,
+                  )
+                  const gastTot = miembros.reduce(
+                    (t, m) => t + (saldoPorId.get(m.id)?.spent ?? 0),
+                    0,
+                  )
+                  return (
+                    <div key={rootId} className="space-y-1">
+                      <div className="flex items-center justify-between px-1 text-sm font-semibold">
+                        <span>{rootCat?.name ?? "—"}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {formatearMonto(asigTot, { moneda })} ·{" "}
+                          {formatearMonto(gastTot, { moneda })} gastado
+                        </span>
+                      </div>
+                      <div className="divide-y divide-border overflow-hidden rounded-xl bg-card shadow-tarjeta">
+                        {rootEsSobre && rootCat && (
+                          // Lo que va a la categoria padre y no a una hija.
+                          <FilaSobre enGrupo {...filaProps(rootCat)} nombre="General" />
+                        )}
+                        {hijos.map((h) => (
+                          <FilaSobre key={h.id} enGrupo {...filaProps(h)} />
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+                {miden.map(({ cat, saldo }) => (
+                  <FilaSobre key={cat.id} etiqueta {...filaProps(cat, saldo)} />
+                ))}
+              </section>
             )
           })}
-          {topesEtiqueta.length > 0 && (
-            <section className="space-y-1">
-              <div className="px-1">
-                <h2 className="text-sm font-semibold">Por etiqueta</h2>
-                <p className="text-xs text-muted-foreground">
-                  Miden el gasto con esa etiqueta, sin importar la categoría. No reservan plata ni
-                  entran en «Por asignar».
-                </p>
-              </div>
-              {topesEtiqueta.map(({ cat, saldo }) => (
-                <FilaSobre
-                  key={cat.id}
-                  etiqueta
-                  cat={cat}
-                  saldo={saldo}
-                  asignadoSel={asignadoSel(cat.id)}
-                  autoOn={reglaPorCat.get(cat.id)?.active === 1}
-                  ritmo={ritmo}
-                  moneda={moneda}
-                  onAsignar={asignar}
-                  onQuitar={quitarSobre}
-                  onAhorro={toggleAhorro}
-                  onToggleAuto={toggleAuto}
-                />
-              ))}
-            </section>
+          {topesMiden.length > 0 && (
+            <p className="px-1 text-xs text-muted-foreground">
+              Los topes de etiqueta y de categorías de un grupo solo miden lo que salió de tus
+              cuentas: no reservan plata ni entran en «Por asignar».
+            </p>
           )}
         </div>
       )}
@@ -686,10 +897,13 @@ function FilaSobre({
   etiqueta,
   ritmo,
   moneda,
+  bolsillos,
+  bucketId,
   onAsignar,
   onQuitar,
   onAhorro,
   onToggleAuto,
+  onMover,
 }: {
   cat: Cat
   nombre?: string
@@ -703,10 +917,14 @@ function FilaSobre({
   // Lo que va del mes (0-100), o null si no es el mes en curso.
   ritmo: number | null
   moneda: string
+  bolsillos: { id: string; nombre: string }[]
+  // "" = sin bolsillo.
+  bucketId: string
   onAsignar: (catId: string, centavos: number) => Promise<void>
   onQuitar: (catId: string) => void
   onAhorro: (catId: string, rollover: boolean) => void
   onToggleAuto: (catId: string, on: boolean) => void
+  onMover: (catId: string, bucketId: string) => Promise<void>
 }) {
   const [texto, setTexto] = useState(fmtAsignado(asignadoSel, moneda))
   const [abierto, setAbierto] = useState(false)
@@ -864,6 +1082,22 @@ function FilaSobre({
             />
             Asignar automáticamente cada mes
           </div>
+          {bolsillos.length > 0 && (
+            <Campo etiqueta="Bolsillo">
+              <SelectorEntidad
+                opciones={bolsillos}
+                valor={bucketId}
+                onCambio={(id) =>
+                  onMover(cat.id, id).catch(() =>
+                    anunciar("No se pudo mover el tope.", { importante: true }),
+                  )
+                }
+                titulo="Bolsillo"
+                placeholder="Sin bolsillo"
+                vacio="Sin bolsillo"
+              />
+            </Campo>
+          )}
           {autoOn && (
             <p className="text-xs text-muted-foreground">
               Cada mes se asigna solo el monto de arriba (editalo y la regla se actualiza).
@@ -915,6 +1149,7 @@ function FormAgregar({
           name: c.name,
           parent_id: c.parent_id ?? null,
           icon: c.icon ?? null,
+          grupo: c.grupo ?? null,
         }))}
         etiquetas={etiquetas}
         valor={destino}
@@ -923,7 +1158,7 @@ function FormAgregar({
       <Campo etiqueta="Asignación de este mes (opcional)">
         <CampoMonto moneda={moneda} value={monto} onChange={setMonto} placeholder="0" />
       </Campo>
-      {destino.tipo === "categoria" && (
+      {destino.tipo === "categoria" && !candidatas.some((c) => c.id === destino.id && c.grupo) && (
         <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
           <span>Tope de ahorro (el saldo acumula mes a mes)</span>
           <Interruptor
@@ -955,6 +1190,75 @@ function FormAgregar({
           Cancelar
         </Button>
       </div>
+    </div>
+  )
+}
+
+function FormBolsillo({
+  inicial,
+  onCerrar,
+  onGuardar,
+  onBorrar,
+}: {
+  inicial: { id: string | null; nombre: string; pct: string }
+  onCerrar: () => void
+  onGuardar: (id: string | null, nombre: string, basis: number) => Promise<void>
+  onBorrar: (id: string) => Promise<void>
+}) {
+  const [nombre, setNombre] = useState(inicial.nombre)
+  const [pct, setPct] = useState(inicial.pct)
+  const [error, setError] = useState("")
+  const [confirmar, setConfirmar] = useState(false)
+
+  function guardar() {
+    const basis = basisDeTexto(pct)
+    if (!nombre.trim()) return setError("Poné un nombre")
+    if (basis === null) return setError("El porcentaje va de 0 a 100")
+    onGuardar(inicial.id, nombre.trim(), basis).catch(() =>
+      anunciar("No se pudo guardar el bolsillo.", { importante: true }),
+    )
+  }
+
+  return (
+    <div className="space-y-3">
+      <Campo etiqueta="Nombre">
+        <Input
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          placeholder="Necesidades"
+        />
+      </Campo>
+      <Campo etiqueta="Porcentaje de tu ingreso">
+        <Input
+          inputMode="decimal"
+          value={pct}
+          onChange={(e) => setPct(e.target.value)}
+          placeholder="50"
+        />
+      </Campo>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <div className="flex gap-2">
+        <Button className="flex-1" onClick={guardar}>
+          Guardar
+        </Button>
+        <Button variant="secondary" onClick={onCerrar}>
+          Cancelar
+        </Button>
+      </div>
+      {inicial.id && (
+        <Button variant="ghost" className="w-full text-expense" onClick={() => setConfirmar(true)}>
+          <Trash2 className="h-4 w-4" /> Eliminar bolsillo
+        </Button>
+      )}
+      <Confirmar
+        destructivo
+        abierta={confirmar}
+        onOpenChange={setConfirmar}
+        titulo="Eliminar bolsillo"
+        detalle={`«${inicial.nombre}» se elimina. Sus topes no se borran: pasan a «Sin bolsillo».`}
+        etiqueta="Eliminar"
+        onConfirmar={() => onBorrar(inicial.id!)}
+      />
     </div>
   )
 }

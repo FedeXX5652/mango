@@ -4,6 +4,20 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.17.0] - 2026-12-28
+
+### Agregado
+
+- **Bolsillos**: agrupá tus topes en bolsillos con un porcentaje de lo que
+  cobrás en el mes (por ejemplo Necesidades 50%, Deseos 30%, Ahorro 20%). Cada
+  bolsillo muestra su meta, lo asignado y lo gastado. Los armás como quieras.
+- **Topes personales sobre lo del grupo**: un tope tuyo puede apuntar a una
+  categoría o etiqueta de un grupo, y mide lo que salió de tus cuentas.
+
+### Cambiado
+
+- Los totales de Movimientos van sin caja y ya no desbordan en el teléfono.
+
 ## [1.16.1] - 2026-12-28
 
 ### Agregado

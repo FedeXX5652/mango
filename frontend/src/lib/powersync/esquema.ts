@@ -140,6 +140,7 @@ const budgets = new Table(
     group_id: column.text,
     category_id: column.text,
     tag_id: column.text,
+    bucket_id: column.text,
     period_start: column.text,
     amount: column.integer,
     currency: column.text,
@@ -155,9 +156,21 @@ const budget_rules = new Table({
   owner_id: column.text,
   category_id: column.text,
   tag_id: column.text,
+  bucket_id: column.text,
   amount: column.integer,
   currency: column.text,
   active: column.integer,
+  created_at: column.text,
+  updated_at: column.text,
+  deleted_at: column.text,
+})
+
+// Bolsillo: agrupa topes personales; `percent` en puntos basicos (5000 = 50%).
+const budget_buckets = new Table({
+  owner_id: column.text,
+  name: column.text,
+  percent: column.integer,
+  sort_order: column.integer,
   created_at: column.text,
   updated_at: column.text,
   deleted_at: column.text,
@@ -577,6 +590,7 @@ export const AppSchema = new Schema({
   transactions,
   budgets,
   budget_rules,
+  budget_buckets,
   tags,
   transaction_tags,
   transaction_splits,

@@ -688,6 +688,20 @@ CREATE INDEX transaction_tags_tag_idx ON transaction_tags (tag_id) WHERE deleted
 -- Ver ESPECIFICACION 3.6 y decision 0004.
 -- ------------------------------------------------------------
 
+-- Bolsillo: agrupa topes personales y les da una meta como porcentaje del
+-- ingreso (puntos basicos: 5000 = 50%). Solo mide y ordena.
+CREATE TABLE budget_buckets (
+    id              UUID PRIMARY KEY,
+    owner_id        UUID NOT NULL REFERENCES users(id),
+    name            TEXT NOT NULL,
+    percent         INTEGER NOT NULL,
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at      TIMESTAMPTZ,
+    CONSTRAINT budget_buckets_percent_chk CHECK (percent BETWEEN 0 AND 10000)
+);
+
 CREATE TABLE budgets (
     id              UUID PRIMARY KEY,
     owner_id        UUID REFERENCES users(id),
@@ -695,6 +709,8 @@ CREATE TABLE budgets (
     -- Categoria (sobre) O etiqueta (tope que solo mide); exactamente una
     category_id     UUID REFERENCES categories(id),
     tag_id          UUID REFERENCES tags(id),
+    -- Bolsillo (solo presupuesto personal)
+    bucket_id       UUID REFERENCES budget_buckets(id),
     -- Primer dia del mes
     period_start    DATE NOT NULL,
     amount          BIGINT NOT NULL,
@@ -730,6 +746,7 @@ CREATE TABLE budget_rules (
     group_id        UUID REFERENCES groups(id),
     category_id     UUID REFERENCES categories(id),
     tag_id          UUID REFERENCES tags(id),
+    bucket_id       UUID REFERENCES budget_buckets(id),
     amount          BIGINT NOT NULL,
     currency        CHAR(3) NOT NULL,
     active          BOOLEAN NOT NULL DEFAULT true,

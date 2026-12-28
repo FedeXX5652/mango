@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.accounts import router as accounts_router
 from app.api.v1.attachments import router as attachments_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.budget_buckets import router as budget_buckets_router
 from app.api.v1.budget_rules import router as budget_rules_router
 from app.api.v1.budgets import router as budgets_router
 from app.api.v1.categories import router as categories_router
@@ -39,6 +40,7 @@ api_router.include_router(payment_method_accounts_router)
 api_router.include_router(transactions_router)
 api_router.include_router(budgets_router)
 api_router.include_router(budget_rules_router)
+api_router.include_router(budget_buckets_router)
 api_router.include_router(exchange_rates_router)
 api_router.include_router(groups_router)
 api_router.include_router(tags_router)

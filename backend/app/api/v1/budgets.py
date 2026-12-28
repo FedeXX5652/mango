@@ -40,7 +40,12 @@ async def update_budget(
     budget = await crud.get_budget(session, owner_id, budget_id)
     if budget is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_NOT_FOUND)
-    return await crud.update_budget(session, budget, data)
+    try:
+        return await crud.update_budget(session, owner_id, budget, data)
+    except DomainError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
 
 
 @router.delete("/{budget_id}", status_code=status.HTTP_204_NO_CONTENT)

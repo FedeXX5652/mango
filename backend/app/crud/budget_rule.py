@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import DomainError
 from app.crud._borrado import vivo
 from app.crud.budget import etiqueta_existe
+from app.crud.budget_bucket import validar_bolsillo
 from app.models.budget import BudgetRule
 from app.models.category import Category
 from app.schemas.budget import BudgetRuleCreate, BudgetRuleUpdate
@@ -44,6 +45,8 @@ async def get_rule(
 async def create_rule(
     session: AsyncSession, owner_id: uuid.UUID, data: BudgetRuleCreate
 ) -> BudgetRule:
+    if data.bucket_id is not None:
+        await validar_bolsillo(session, owner_id, data.bucket_id)
     if data.tag_id is not None:
         if not await etiqueta_existe(session, owner_id, None, data.tag_id):
             raise DomainError("La etiqueta no existe")
@@ -79,8 +82,10 @@ async def create_rule(
 
 
 async def update_rule(
-    session: AsyncSession, rule: BudgetRule, data: BudgetRuleUpdate
+    session: AsyncSession, owner_id: uuid.UUID, rule: BudgetRule, data: BudgetRuleUpdate
 ) -> BudgetRule:
+    if data.bucket_id is not None:
+        await validar_bolsillo(session, owner_id, data.bucket_id)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(rule, field, value)
     await session.commit()

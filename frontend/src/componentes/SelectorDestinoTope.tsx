@@ -16,8 +16,14 @@ export function SelectorDestinoTope({
   valor,
   onCambio,
 }: {
-  categorias: { id: string; name: string; parent_id: string | null; icon: string | null }[]
-  etiquetas: { id: string; name: string }[]
+  categorias: {
+    id: string
+    name: string
+    parent_id: string | null
+    icon: string | null
+    grupo?: string | null
+  }[]
+  etiquetas: { id: string; name: string; grupo?: string | null }[]
   valor: DestinoTope
   onCambio: (d: DestinoTope) => void
 }) {
@@ -43,7 +49,7 @@ export function SelectorDestinoTope({
       ) : (
         <Campo etiqueta="Etiqueta">
           <SelectorEntidad
-            opciones={etiquetas.map((e) => ({ id: e.id, nombre: e.name }))}
+            opciones={etiquetas.map((e) => ({ id: e.id, nombre: e.name, detalle: e.grupo }))}
             valor={valor.id}
             onCambio={(id) => onCambio({ tipo: "etiqueta", id })}
             titulo="Etiqueta"

@@ -2,7 +2,7 @@
 # Una tabla que no se importe no aparece en las migraciones.
 
 from app.models.account import Account, PaymentMethod, PaymentMethodAccount
-from app.models.budget import Budget, BudgetRule, Goal
+from app.models.budget import Budget, BudgetBucket, BudgetRule, Goal
 from app.models.category import Category, CategoryRule
 from app.models.debt import Debt
 from app.models.fx import ExchangeRate
@@ -23,6 +23,7 @@ __all__ = [
     "Account",
     "Attachment",
     "Budget",
+    "BudgetBucket",
     "BudgetRule",
     "Category",
     "CategoryRule",

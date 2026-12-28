@@ -9,6 +9,8 @@ export interface CategoriaElegible {
   name: string
   parent_id: string | null
   icon: string | null
+  // Nombre del grupo si es de un grupo: distingue "Comida" de Casa de la personal.
+  grupo?: string | null
 }
 
 // Cuantas van en "Frecuentes", y desde cuantas categorias aparece: con pocas
@@ -60,11 +62,16 @@ export function SelectorCategoria({
     ordenadas.forEach((c, i) => {
       const madre = c.parent_id ? (nombreDe.get(c.parent_id) ?? null) : null
       if (conHijas.has(c.id)) {
-        salida.push({ id: `titulo:${c.id}`, nombre: c.name, titulo: true })
+        salida.push({
+          id: `titulo:${c.id}`,
+          nombre: c.grupo ? `${c.name} · ${c.grupo}` : c.name,
+          titulo: true,
+        })
       } else {
         // La madre, para que "Restaurantes" no quede ambiguo con el campo
         // cerrado; en la lista no se muestra (ya esta en el titulo).
-        salida.push({ id: c.id, nombre: c.name, detalle: madre, icono: c.icon, sangria: !!madre })
+        const detalle = [madre, c.grupo].filter(Boolean).join(" · ") || null
+        salida.push({ id: c.id, nombre: c.name, detalle, icono: c.icon, sangria: !!madre })
       }
       // Cerrando la seccion de una madre: ella misma, a proposito.
       const siguiente = ordenadas[i + 1]

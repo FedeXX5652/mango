@@ -34,6 +34,7 @@ RUTA = {
     "payment_methods": "/payment-methods",
     "budgets": "/budgets",
     "budget_rules": "/budget-rules",
+    "budget_buckets": "/budget-buckets",
     "tags": "/tags",
     "transaction_tags": "/transaction-tags",
     "transaction_splits": "/transaction-splits",

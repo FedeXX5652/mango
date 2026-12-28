@@ -19,6 +19,7 @@ const COSAS: Record<string, [string, boolean]> = {
   recurring_rules: ["regla recurrente", true],
   budgets: ["tope del mes", false],
   budget_rules: ["tope automático", false],
+  budget_buckets: ["bolsillo", false],
   goals: ["meta", true],
   debts: ["deuda", true],
   reminders: ["recordatorio", false],
