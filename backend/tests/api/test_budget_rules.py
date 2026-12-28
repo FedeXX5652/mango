@@ -150,16 +150,31 @@ async def test_regla_por_etiqueta(api: SimpleNamespace) -> None:
     ).status_code == 201
 
 
-async def test_regla_etiqueta_de_otro_ambito_se_rechaza(api: SimpleNamespace) -> None:
+async def test_regla_personal_sobre_categoria_y_etiqueta_de_mi_grupo(
+    api: SimpleNamespace,
+) -> None:
     gid = str(uuid.uuid4())
     assert (
         await api.client.post("/api/v1/groups", json={"id": gid, "name": "Casa"})
     ).status_code == 201
-    del_grupo = await _tag(api, group_id=gid)
-    for tag in (del_grupo, str(uuid.uuid4())):
-        r = await api.client.post("/api/v1/budget-rules", json=_payload_tag(tag))
-        assert r.status_code == 422
-        assert "etiqueta no existe" in r.json()["detail"]
+    cat = await api.client.post(
+        "/api/v1/categories",
+        json={"id": str(uuid.uuid4()), "name": "Super", "kind": "expense", "group_id": gid},
+    )
+    r = await api.client.post("/api/v1/budget-rules", json=_payload(cat.json()["id"]))
+    assert r.status_code == 201, r.text
+    r = await api.client.post(
+        "/api/v1/budget-rules", json=_payload_tag(await _tag(api, group_id=gid))
+    )
+    assert r.status_code == 201, r.text
+
+
+async def test_regla_sobre_grupo_ajeno_se_rechaza(api: SimpleNamespace) -> None:
+    r = await api.client.post("/api/v1/budget-rules", json=_payload(str(uuid.uuid4())))
+    assert r.status_code == 422
+    r = await api.client.post("/api/v1/budget-rules", json=_payload_tag(str(uuid.uuid4())))
+    assert r.status_code == 422
+    assert "etiqueta no existe" in r.json()["detail"]
 
 
 async def test_regla_con_ambos_o_ninguno_se_rechaza(api: SimpleNamespace) -> None:

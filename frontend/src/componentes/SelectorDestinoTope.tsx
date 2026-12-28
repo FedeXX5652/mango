@@ -30,7 +30,7 @@ export function SelectorDestinoTope({
   return (
     <div className="space-y-3">
       <Segmentado
-        etiqueta="Tope por"
+        etiqueta="Sobre por"
         opciones={[
           { valor: "categoria", etiqueta: "Categoría" },
           { valor: "etiqueta", etiqueta: "Etiqueta" },
@@ -54,7 +54,7 @@ export function SelectorDestinoTope({
             onCambio={(id) => onCambio({ tipo: "etiqueta", id })}
             titulo="Etiqueta"
             placeholder="Elegí una etiqueta"
-            vacioSinOpciones="No hay etiquetas sin tope. Creá una al cargar un movimiento."
+            vacioSinOpciones="No hay etiquetas sin sobre. Creá una al cargar un movimiento."
           />
         </Campo>
       )}

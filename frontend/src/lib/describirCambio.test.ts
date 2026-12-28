@@ -44,7 +44,7 @@ describe("textoGenerado", () => {
     expect(
       textoGenerado({ movimientos: 3, sobres: 2, nombres: ["Alquiler", "Sueldo", "Netflix"] }),
     ).toBe(
-      "Se cargaron 3 movimientos recurrentes: Alquiler, Sueldo y Netflix y se asignaron 2 topes del mes.",
+      "Se cargaron 3 movimientos recurrentes: Alquiler, Sueldo y Netflix y se asignaron 2 sobres del mes.",
     )
     expect(textoGenerado({ movimientos: 0, sobres: 0, nombres: [] })).toBeNull()
   })

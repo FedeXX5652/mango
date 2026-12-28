@@ -44,8 +44,8 @@ export function textoGenerado(g: Generado): string | null {
   if (g.sobres > 0) {
     const [verbo, cuantos] =
       g.sobres === 1
-        ? ["se asignó", "1 tope del mes"]
-        : ["se asignaron", `${g.sobres} topes del mes`]
+        ? ["se asignó", "1 sobre del mes"]
+        : ["se asignaron", `${g.sobres} sobres del mes`]
     partes.push(partes.length ? `y ${verbo} ${cuantos}` : `${mayuscula(verbo)} ${cuantos}`)
   }
   return partes.length ? `${partes.join(" ")}.` : null

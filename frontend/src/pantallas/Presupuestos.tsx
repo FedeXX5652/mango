@@ -1,15 +1,6 @@
 import { usePowerSync, useQuery } from "@powersync/react"
-import {
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Pencil,
-  PiggyBank,
-  Plus,
-  Repeat,
-  Trash2,
-} from "lucide-react"
+import { ChevronLeft, ChevronRight, PiggyBank, Plus, Repeat, Trash2 } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Cell, Pie, PieChart } from "recharts"
@@ -26,6 +17,7 @@ import { Campo } from "@/componentes/ui/campo"
 import { Confirmar } from "@/componentes/ui/confirmar"
 import { Desplegable } from "@/componentes/ui/desplegable"
 import { Hoja } from "@/componentes/ui/hoja"
+import { FilaInset, ListaInset } from "@/componentes/ui/listaInset"
 import { Input } from "@/componentes/ui/input"
 import { Interruptor } from "@/componentes/ui/interruptor"
 import { Segmentado } from "@/componentes/ui/segmentado"
@@ -42,6 +34,7 @@ import {
   textoDeBasis,
   totalesBolsillo,
 } from "@/lib/bolsillos"
+import { iconoDe } from "@/lib/iconos"
 import { ordenarJerarquico, SIN_AJUSTE } from "@/lib/categorias"
 import { aCentavos, aTextoEditable, formatearCentavos, formatearMonto } from "@/lib/dinero"
 import { useMonedaBase } from "@/hooks/monedaBase"
@@ -144,8 +137,18 @@ export function Presupuestos() {
   const [anio, setAnio] = useState(hoy.getFullYear())
   const [mes, setMes] = useState(hoy.getMonth())
   const [agregando, setAgregando] = useState(false)
-  // Bolsillo preseleccionado al agregar un tope desde su seccion ("" = ninguno).
+  // Bolsillo preseleccionado al agregar un sobre desde su seccion ("" = ninguno).
   const [bolsilloAlta, setBolsilloAlta] = useState("")
+  // Sobre abierto en su hoja de edicion (id de categoria o etiqueta) y secciones
+  // desplegadas ("sin" = Sin bolsillo); por defecto todo cerrado.
+  const [editando, setEditando] = useState<string | null>(null)
+  const [desplegadas, setDesplegadas] = useState<Set<string>>(new Set())
+  const alternar = (id: string) =>
+    setDesplegadas((d) => {
+      const n = new Set(d)
+      if (!n.delete(id)) n.add(id)
+      return n
+    })
   const [bolsilloEd, setBolsilloEd] = useState<{
     id: string | null
     nombre: string
@@ -623,16 +626,6 @@ export function Presupuestos() {
   }
   const etiquetaMes = mesAnio(anio, mes)
 
-  // Agrupacion: padre es hoja y grupo. Raiz = parent_id ?? id.
-  const raicesDe = (cats: Cat[]) => {
-    const m = new Map<string, Cat[]>()
-    for (const s of cats) {
-      const root = s.parent_id ?? s.id
-      if (!m.has(root)) m.set(root, [])
-      m.get(root)!.push(s)
-    }
-    return [...m.entries()]
-  }
   // Una seccion por bolsillo y "Sin bolsillo": sus topes de categoria (personal o
   // de un grupo, que reservan) y los de etiqueta (que solo miden).
   const secciones = useMemo(() => {
@@ -651,25 +644,21 @@ export function Presupuestos() {
     }))
   }, [bolsillos, sobreCats, sobreCatsGrupo, topesMiden, bucketPorDestino])
   const opcionesBolsillo = bolsillos.map((b) => ({ id: b.id, nombre: b.name }))
-  const filaProps = (cat: Cat, saldo = saldoPorId.get(cat.id)) => ({
-    cat,
-    saldo,
-    asignadoSel: asignadoSel(cat.id),
-    autoOn: reglaPorCat.get(cat.id)?.active === 1,
-    ritmo,
-    moneda,
-    bolsillos: opcionesBolsillo,
-    bucketId: bucketPorDestino.get(cat.id) ?? "",
-    percent: percentSel(cat.id),
-    meta: metaDeBolsillo(bucketPorDestino.get(cat.id)),
-    onAsignar: asignar,
-    onAsignarPct: asignarPct,
-    onModo: cambiarModo,
-    onQuitar: quitarSobre,
-    onAhorro: toggleAhorro,
-    onToggleAuto: toggleAuto,
-    onMover: mover,
-  })
+  const nombreDe = (c: Cat) => {
+    const madre = c.parent_id ? catById.get(c.parent_id) : undefined
+    return madre ? `${madre.name} › ${c.name}` : c.name
+  }
+  const sobresTotal = sobreCats.length + sobreCatsGrupo.length + topesMiden.length
+  const saldoTodos = new Map([
+    ...saldoPorId,
+    ...topesMiden.map((m) => [m.cat.id, m.saldo] as const),
+  ])
+  const sobreEd =
+    (editando &&
+      [...sobreCats, ...sobreCatsGrupo, ...topesMiden.map((m) => m.cat)].find(
+        (c) => c.id === editando,
+      )) ||
+    null
 
   const noSobres = ordenarJerarquico(
     categorias,
@@ -790,6 +779,12 @@ export function Presupuestos() {
         </Button>
       </div>
 
+      {sobresTotal < 3 && (
+        <p className="text-center text-xs text-muted-foreground">
+          Tocá un bolsillo para abrirlo y un sobre para editarlo.
+        </p>
+      )}
+
       <Button
         variant="secondary"
         className="w-full"
@@ -797,21 +792,21 @@ export function Presupuestos() {
         disabled={sinCandidatas}
         aria-describedby={sinCandidatas ? "sin-candidatas" : undefined}
       >
-        <Plus className="h-4 w-4" /> Agregar tope
+        <Plus className="h-4 w-4" /> Agregar sobre
       </Button>
       {/* Un boton apagado sin motivo es un callejon: se dice por que y adonde ir. */}
       {sinCandidatas && (
         <p id="sin-candidatas" className="text-center text-xs text-muted-foreground">
           {categorias.length === 0
             ? "No tenés categorías de gasto. "
-            : "Todas tus categorías de gasto ya tienen tope. "}
+            : "Todas tus categorías de gasto ya tienen sobre. "}
           <Link to="/categorias" className="font-medium text-enlace underline underline-offset-2">
             Creá {categorias.length === 0 ? "una" : "otra"} en Categorías
           </Link>
           .
         </p>
       )}
-      <Hoja abierta={agregando} onOpenChange={setAgregando} titulo="Agregar tope">
+      <Hoja abierta={agregando} onOpenChange={setAgregando} titulo="Agregar sobre">
         <FormAgregar
           moneda={moneda}
           candidatas={[...noSobres, ...catsGrupoLibres]}
@@ -850,11 +845,11 @@ export function Presupuestos() {
             className="w-full"
             onClick={() =>
               usarSugerencias().catch(() =>
-                anunciar("No se pudieron crear los topes.", { importante: true }),
+                anunciar("No se pudieron crear los sobres.", { importante: true }),
               )
             }
           >
-            Usar como topes
+            Usar como sobres
           </Button>
         </div>
       )}
@@ -863,8 +858,7 @@ export function Presupuestos() {
         <div className="space-y-2 rounded-xl bg-card p-4 shadow-tarjeta">
           <h2 className="font-medium">Bolsillos</h2>
           <p className="text-xs text-muted-foreground">
-            Un bolsillo agrupa topes y les pone una meta como porcentaje de tu ingreso del mes (por
-            ejemplo, 50% para necesidades). Armá los tuyos.
+            Un bolsillo agrupa sobres bajo una meta en % de tu ingreso (ej. 50% necesidades).
           </p>
           <Button
             variant="secondary"
@@ -898,133 +892,163 @@ export function Presupuestos() {
         )}
       </Hoja>
 
-      {sobreCats.length === 0 && topesMiden.length === 0 ? (
+      {sobresTotal === 0 ? (
         <p className="p-8 text-center text-sm text-muted-foreground">
-          Un tope es la plata que reservás para una categoría este mes. Agregá uno para empezar.
+          Un sobre es la plata que reservás para una categoría este mes. Agregá uno para empezar.
         </p>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-3">
           {secciones.map(({ bolsillo, sobres, miden }) => {
             if (!bolsillo && sobres.length === 0 && miden.length === 0) return null
+            const filas = [...sobres, ...miden.map((m) => m.cat)]
+              .map((c) => ({ c, nombre: nombreDe(c) }))
+              .sort((a, b) => a.nombre.localeCompare(b.nombre))
+            const lista = (
+              <ListaInset>
+                {filas.map(({ c, nombre }) => (
+                  <FilaSobre
+                    key={c.id}
+                    cat={c}
+                    icono={iconoDe(c.icon)}
+                    nombre={nombre}
+                    saldo={saldoTodos.get(c.id)}
+                    asignadoSel={asignadoSel(c.id)}
+                    percent={percentSel(c.id)}
+                    autoOn={reglaPorCat.get(c.id)?.active === 1}
+                    ritmo={ritmo}
+                    moneda={moneda}
+                    onAbrir={() => setEditando(c.id)}
+                  />
+                ))}
+              </ListaInset>
+            )
+            // Sin bolsillos no hay nada que plegar: los sobres van a la vista.
+            if (!bolsillo && bolsillos.length === 0) return <section key="sin">{lista}</section>
             const { asignado: asig, gastado: gast } = totalesBolsillo(
               sobres.flatMap((c) => saldoPorId.get(c.id) ?? []),
               bolsillo?.savings === 1,
               ahorrado,
             )
-            // Lo que queda de la meta sin repartir entre sus topes de categoria.
+            // Lo que queda de la meta sin repartir entre sus sobres de categoria.
             const metaB = bolsillo ? metaDelBolsillo(ingreso, bolsillo.percent) : 0
             const libre = metaB - asig
-            const libreBasis = basisDeMonto(libre, metaB)
+            const clave = bolsillo?.id ?? "sin"
+            const abierta = desplegadas.has(clave)
             return (
-              <section key={bolsillo?.id ?? "sin"} className="space-y-4">
-                {bolsillo ? (
-                  <div className="space-y-1 rounded-xl bg-card p-3 shadow-tarjeta">
-                    <div className="flex items-center gap-2">
-                      <h2 className="min-w-0 flex-1 truncate font-semibold">
-                        {bolsillo.name} · {textoDeBasis(bolsillo.percent)}%
-                      </h2>
+              <section key={clave} className="space-y-2">
+                <button
+                  type="button"
+                  className="flex min-h-11 w-full items-start gap-2 rounded-xl bg-card p-3 text-left shadow-tarjeta"
+                  onClick={() => alternar(clave)}
+                  aria-expanded={abierta}
+                  aria-controls={`sec-${clave}`}
+                >
+                  <ChevronRight
+                    aria-hidden
+                    className={cn(
+                      "mt-0.5 h-4 w-4 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-salida",
+                      abierta && "rotate-90",
+                    )}
+                  />
+                  <span className="block min-w-0 flex-1 space-y-1.5">
+                    {bolsillo ? (
+                      <>
+                        <span className="block truncate font-semibold">
+                          {bolsillo.name} · {textoDeBasis(bolsillo.percent)}%
+                        </span>
+                        <BarraTope gastado={gast} tope={metaB} ritmo={ritmo} />
+                        <span className="block text-xs text-muted-foreground">
+                          {bolsillo.savings === 1 ? "ahorrado" : "gastado"}{" "}
+                          {formatearMonto(gast, { moneda })} de {formatearMonto(metaB, { moneda })}
+                          {" · "}
+                          <span className={cn(libre < 0 && "text-expense")}>
+                            {libre < 0 ? "sobreasignado" : "libre"}{" "}
+                            {formatearMonto(Math.abs(libre), { moneda })}
+                          </span>
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="block font-semibold">Sin bolsillo</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {filas.length} {filas.length === 1 ? "sobre" : "sobres"}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                </button>
+                <Desplegable abierto={abierta} id={`sec-${clave}`}>
+                  <div className="space-y-2 p-1">
+                    {filas.length > 0 && lista}
+                    <div className="flex justify-end gap-1">
                       <Button
                         variant="ghost"
-                        size="icon"
-                        aria-label={`Editar ${bolsillo.name}`}
-                        onClick={() =>
-                          setBolsilloEd({
-                            id: bolsillo.id,
-                            nombre: bolsillo.name,
-                            pct: textoDeBasis(bolsillo.percent),
-                            ahorro: bolsillo.savings === 1,
-                          })
-                        }
+                        size="sm"
+                        disabled={sinCandidatas}
+                        onClick={() => abrirAlta(bolsillo?.id ?? "")}
                       >
-                        <Pencil className="h-4 w-4" />
+                        Agregar sobre
                       </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Meta del mes: {formatearMonto(metaB, { moneda })} · asignado{" "}
-                      {formatearMonto(asig, { moneda })} ·{" "}
-                      {bolsillo.savings === 1 ? "ahorrado" : "gastado"}{" "}
-                      {formatearMonto(gast, { moneda })}
-                    </p>
-                    <BarraTope gastado={gast} tope={asig} ritmo={ritmo} />
-                    <p
-                      className={cn(
-                        "text-xs",
-                        libre < 0 ? "text-expense" : "text-muted-foreground",
+                      {bolsillo && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setBolsilloEd({
+                              id: bolsillo.id,
+                              nombre: bolsillo.name,
+                              pct: textoDeBasis(bolsillo.percent),
+                              ahorro: bolsillo.savings === 1,
+                            })
+                          }
+                        >
+                          Editar bolsillo
+                        </Button>
                       )}
-                    >
-                      Libre: {formatearMonto(libre, { moneda })}
-                      {libreBasis !== null && ` (${textoDeBasis(libreBasis)}%)`}
-                      {libre < 0 && " · sobreasignado"}
-                    </p>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={sinCandidatas}
-                      onClick={() => abrirAlta(bolsillo.id)}
-                    >
-                      <Plus className="h-4 w-4" /> Agregar tope
-                    </Button>
-                  </div>
-                ) : (
-                  bolsillos.length > 0 && (
-                    <h2 className="px-1 text-sm font-semibold">Sin bolsillo</h2>
-                  )
-                )}
-                {raicesDe(sobres.filter((c) => !c.grupo)).map(([rootId, miembros]) => {
-                  const rootCat = catById.get(rootId)
-                  const hijos = miembros.filter((m) => m.parent_id === rootId)
-                  const rootEsSobre = miembros.some((m) => m.id === rootId)
-                  if (hijos.length === 0 && rootEsSobre && rootCat) {
-                    return <FilaSobre key={rootId} {...filaProps(rootCat)} />
-                  }
-                  const asigTot = miembros.reduce(
-                    (t, m) => t + (saldoPorId.get(m.id)?.assigned ?? 0),
-                    0,
-                  )
-                  const gastTot = miembros.reduce(
-                    (t, m) => t + (saldoPorId.get(m.id)?.spent ?? 0),
-                    0,
-                  )
-                  return (
-                    <div key={rootId} className="space-y-1">
-                      <div className="flex items-center justify-between px-1 text-sm font-semibold">
-                        <span>{rootCat?.name ?? "—"}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {formatearMonto(asigTot, { moneda })} ·{" "}
-                          {formatearMonto(gastTot, { moneda })} gastado
-                        </span>
-                      </div>
-                      <div className="divide-y divide-border overflow-hidden rounded-xl bg-card shadow-tarjeta">
-                        {rootEsSobre && rootCat && (
-                          // Lo que va a la categoria padre y no a una hija.
-                          <FilaSobre enGrupo {...filaProps(rootCat)} nombre="General" />
-                        )}
-                        {hijos.map((h) => (
-                          <FilaSobre key={h.id} enGrupo {...filaProps(h)} />
-                        ))}
-                      </div>
                     </div>
-                  )
-                })}
-                {sobres
-                  .filter((c) => c.grupo)
-                  .map((c) => (
-                    <FilaSobre key={c.id} etiqueta {...filaProps(c)} />
-                  ))}
-                {miden.map(({ cat, saldo }) => (
-                  <FilaSobre key={cat.id} etiqueta {...filaProps(cat, saldo)} />
-                ))}
+                  </div>
+                </Desplegable>
               </section>
             )
           })}
-          {topesMiden.length > 0 && (
-            <p className="px-1 text-xs text-muted-foreground">
-              Los topes de etiqueta solo miden lo que salió de tus cuentas: no reservan plata ni
-              entran en «Por asignar».
-            </p>
-          )}
         </div>
       )}
+      <Hoja
+        abierta={sobreEd !== null}
+        onOpenChange={(o) => !o && setEditando(null)}
+        titulo={sobreEd ? `Editar sobre ${nombreDe(sobreEd)}` : undefined}
+      >
+        {sobreEd && (
+          <EditarSobre
+            key={sobreEd.id}
+            cat={sobreEd}
+            descripcion={
+              etiquetaPorId.has(sobreEd.id)
+                ? `Cuenta los gastos de la etiqueta ${sobreEd.name}. Solo mide: no reserva plata.`
+                : sobreEd.grupo
+                  ? `Cuenta lo que pagaste vos en ${sobreEd.name}.`
+                  : `Cuenta los gastos de ${nombreDe(sobreEd)}.`
+            }
+            soloMide={etiquetaPorId.has(sobreEd.id) || !!sobreEd.grupo}
+            asignadoSel={asignadoSel(sobreEd.id)}
+            autoOn={reglaPorCat.get(sobreEd.id)?.active === 1}
+            moneda={moneda}
+            bolsillos={opcionesBolsillo}
+            bucketId={bucketPorDestino.get(sobreEd.id) ?? ""}
+            percent={percentSel(sobreEd.id)}
+            onAsignar={asignar}
+            onAsignarPct={asignarPct}
+            onModo={cambiarModo}
+            onQuitar={async (id) => {
+              await quitarSobre(id)
+              setEditando(null)
+            }}
+            onAhorro={toggleAhorro}
+            onToggleAuto={toggleAuto}
+            onMover={mover}
+          />
+        )}
+      </Hoja>
     </div>
   )
 }
@@ -1036,20 +1060,79 @@ const fmtAsignado = (cent: number, moneda: string) =>
 const editableAsignado = (cent: number, moneda: string) =>
   cent > 0 ? aTextoEditable(cent, moneda) : ""
 
+// Fila compacta de un sobre: una linea, toda tocable; los controles estan en su hoja.
 function FilaSobre({
   cat,
+  icono: Icono,
   nombre,
   saldo,
   asignadoSel,
+  percent,
   autoOn,
-  enGrupo,
-  etiqueta,
   ritmo,
+  moneda,
+  onAbrir,
+}: {
+  cat: Cat
+  icono: LucideIcon
+  nombre: string
+  saldo: SaldoSobre | undefined
+  asignadoSel: number
+  // Puntos basicos de la meta del bolsillo, o null si es de monto fijo.
+  percent: number | null
+  autoOn: boolean
+  // Lo que va del mes (0-100), o null si no es el mes en curso.
+  ritmo: number | null
+  moneda: string
+  onAbrir: () => void
+}) {
+  const gastado = saldo?.spent ?? 0
+  return (
+    <FilaInset onClick={onAbrir} className="min-h-11 gap-2 px-3">
+      <Icono className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+      {/* Nombre y montos arriba, la barra abajo a todo el ancho: con la barra en
+          la misma linea el nombre se cortaba y los montos se partian. */}
+      <span className="flex min-w-0 flex-1 flex-col gap-1.5 py-2">
+        <span className="flex items-center gap-2">
+          <span className="flex min-w-0 flex-1 items-center gap-1 text-sm font-medium">
+            <span className="truncate">{nombre}</span>
+            {cat.rollover === 1 && (
+              <PiggyBank
+                className="h-3.5 w-3.5 shrink-0 text-income"
+                role="img"
+                aria-label="Sobre de ahorro"
+              />
+            )}
+            {autoOn && (
+              <Repeat
+                className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                role="img"
+                aria-label="Se repite cada mes"
+              />
+            )}
+          </span>
+          <span className="tabular shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+            {formatearMonto(gastado, { moneda })} / {formatearMonto(asignadoSel, { moneda })}
+            {percent !== null && ` · ${textoDeBasis(percent)}%`}
+          </span>
+        </span>
+        <BarraTope gastado={gastado} tope={asignadoSel} ritmo={ritmo} />
+      </span>
+    </FilaInset>
+  )
+}
+
+// Todos los controles de un sobre, en la hoja que abre su fila.
+function EditarSobre({
+  cat,
+  descripcion,
+  soloMide,
+  asignadoSel,
+  autoOn,
   moneda,
   bolsillos,
   bucketId,
   percent,
-  meta,
   onAsignar,
   onAsignarPct,
   onModo,
@@ -1059,131 +1142,69 @@ function FilaSobre({
   onMover,
 }: {
   cat: Cat
-  nombre?: string
-  saldo: SaldoSobre | undefined
+  descripcion: string
+  // Etiqueta o categoria de grupo: sin ahorro ni arrastre.
+  soloMide: boolean
   asignadoSel: number
   autoOn: boolean
-  // Va dentro de la tarjeta de su categoria: sin tarjeta propia.
-  enGrupo?: boolean
-  // Tope de etiqueta: solo mide, sin ahorro ni arrastre.
-  etiqueta?: boolean
-  // Lo que va del mes (0-100), o null si no es el mes en curso.
-  ritmo: number | null
   moneda: string
   bolsillos: { id: string; nombre: string }[]
   // "" = sin bolsillo.
   bucketId: string
-  // Puntos basicos de la meta del bolsillo, o null si el tope es de monto fijo.
   percent: number | null
-  // Meta del mes de su bolsillo (0 sin bolsillo).
-  meta: number
   onAsignar: (catId: string, centavos: number) => Promise<void>
   onAsignarPct: (catId: string, basis: number) => Promise<void>
   onModo: (catId: string, aPct: boolean) => Promise<void>
-  onQuitar: (catId: string) => void
+  onQuitar: (catId: string) => Promise<void>
   onAhorro: (catId: string, rollover: boolean) => void
   onToggleAuto: (catId: string, on: boolean) => void
   onMover: (catId: string, bucketId: string) => Promise<void>
 }) {
   const [texto, setTexto] = useState(fmtAsignado(asignadoSel, moneda))
-  const [abierto, setAbierto] = useState(false)
+  const [textoPct, setTextoPct] = useState<string | null>(null)
   const [confirmarQuitar, setConfirmarQuitar] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  // "Guardado" por 2 s despues de guardar el asignado; otro guardado reinicia
-  // la cuenta.
-  const [guardado, setGuardado] = useState(false)
-  const timerGuardado = useRef<number | undefined>(undefined)
-  function marcarGuardado() {
-    setGuardado(true)
-    window.clearTimeout(timerGuardado.current)
-    timerGuardado.current = window.setTimeout(() => setGuardado(false), 2000)
-  }
-  useEffect(() => () => window.clearTimeout(timerGuardado.current), [])
-  // Solo se avisa si cambio el monto: sin el aviso no se veia que paso nada.
+  const falla = (m: string) => () => anunciar(m, { importante: true })
   function guardarAsignado(t: string) {
     const c = Math.max(0, aCentavos(t, moneda) ?? 0)
-    const cambio = c !== asignadoSel
     onAsignar(cat.id, c).then(
-      () => {
-        if (cambio) marcarGuardado()
-      },
-      () => anunciar("No se pudo guardar el monto asignado.", { importante: true }),
+      () => c !== asignadoSel && anunciar("Monto guardado."),
+      falla("No se pudo guardar el monto asignado."),
     )
     setTexto(fmtAsignado(c, moneda))
   }
-  // Resincroniza el input si la asignacion cambia por fuera (recurrente, otra
-  // pestaña) y no lo estoy editando ahora mismo.
+  // Resincroniza si la asignacion cambia por fuera (recurrente, cambio de modo).
   useEffect(() => {
-    if (document.activeElement !== inputRef.current) {
-      setTexto(fmtAsignado(asignadoSel, moneda))
-    }
+    if (document.activeElement !== inputRef.current) setTexto(fmtAsignado(asignadoSel, moneda))
   }, [asignadoSel, moneda])
-  // null = no se esta editando: se muestra el valor guardado.
-  const [textoPct, setTextoPct] = useState<string | null>(null)
   function guardarPct() {
     const basis = basisDeTexto(textoPct ?? "")
     setTextoPct(null)
-    if (basis !== null && basis !== percent) {
-      onAsignarPct(cat.id, basis).then(marcarGuardado, () =>
-        anunciar("No se pudo guardar el porcentaje.", { importante: true }),
+    if (basis !== null && basis !== percent)
+      onAsignarPct(cat.id, basis).then(
+        () => anunciar("Porcentaje guardado."),
+        falla("No se pudo guardar el porcentaje."),
       )
-    }
   }
-  // El otro modo, chico y gris: el % que ocupa del bolsillo (tope fijo) o su monto (tope en %).
-  const enBolsillo = percent === null ? basisDeMonto(asignadoSel, meta) : null
-  const balance = saldo?.balance ?? 0
-  const gastado = saldo?.spent ?? 0
 
   return (
-    <div className={cn("p-3", !enGrupo && "rounded-xl bg-card shadow-tarjeta")}>
-      <button
-        // Toda la cabecera abre el sobre: 44 px de alto en el movil.
-        className="flex min-h-11 w-full items-center gap-1 text-left lg:min-h-6"
-        onClick={() => setAbierto((a) => !a)}
-        aria-expanded={abierto}
-      >
-        <span className="truncate font-medium">{nombre ?? cat.name}</span>
-        {cat.rollover === 1 && (
-          <PiggyBank
-            className="h-3.5 w-3.5 shrink-0 text-income"
-            role="img"
-            aria-label="Tope de ahorro"
-          />
-        )}
-        {autoOn && (
-          <Repeat
-            className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-            role="img"
-            aria-label="Asignación automática cada mes"
-          />
-        )}
-        {/* Afordancia: el sobre se despliega. Rota al abrir. */}
-        <ChevronDown
-          aria-hidden
-          className={cn(
-            "ml-auto h-4 w-4 shrink-0 self-start text-muted-foreground/50 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-salida",
-            abierto && "rotate-180",
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">{descripcion}</p>
+      <Campo etiqueta="Asignado">
+        <div className="space-y-2">
+          {bucketId && (
+            <Segmentado
+              etiqueta="Asignar en"
+              opciones={[
+                { valor: "monto", etiqueta: "Monto" },
+                { valor: "pct", etiqueta: "% del bolsillo" },
+              ]}
+              valor={percent === null ? "monto" : "pct"}
+              onCambio={(v) =>
+                onModo(cat.id, v === "pct").catch(falla("No se pudo cambiar el modo del sobre."))
+              }
+            />
           )}
-        />
-      </button>
-
-      <div className="mt-2 grid grid-cols-3 items-end gap-2">
-        <div>
-          {/* "Guardado" ocupa el lugar de la etiqueta un par de segundos: al
-              costado no entra en 360 px, y abajo empujaria la barra. */}
-          <p className="mb-1 truncate text-xs text-muted-foreground" aria-hidden={guardado}>
-            {guardado ? (
-              <span className="inline-flex items-center gap-0.5 text-income">
-                <Check className="h-3 w-3" aria-hidden />
-                Guardado
-              </span>
-            ) : (
-              "Asignado"
-            )}
-          </p>
-          <span role="status" className="sr-only">
-            {guardado ? `Asignado de ${cat.name} guardado` : ""}
-          </span>
           {percent === null ? (
             <CampoMonto
               ref={inputRef}
@@ -1192,13 +1213,10 @@ function FilaSobre({
               value={texto}
               onChange={setTexto}
               onFocus={() => setTexto(editableAsignado(asignadoSel, moneda))}
-              // Se guarda al salir del campo, o al tocar Listo en la calculadora.
               onBlur={() => guardarAsignado(texto)}
               onListo={guardarAsignado}
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-              compacto
-              // `pl-2`: en 360 px, con `px-3` "10.000,00" no entraba en el campo.
-              className="tabular h-11 pl-2 text-right lg:h-8"
+              className="tabular text-right"
               aria-label="Asignado"
             />
           ) : (
@@ -1209,128 +1227,68 @@ function FilaSobre({
                 onChange={(e) => setTextoPct(e.target.value)}
                 onBlur={guardarPct}
                 onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                className="tabular h-11 pl-2 pr-6 text-right lg:h-8"
+                className="tabular pr-8 text-right"
                 aria-label={`Porcentaje del bolsillo para ${cat.name}`}
               />
               <span
                 aria-hidden
-                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
               >
                 %
               </span>
             </div>
           )}
-        </div>
-        <div className="text-right">
-          <p className="mb-1 text-xs text-muted-foreground">Gastado</p>
-          <p className="flex h-11 items-center justify-end lg:h-8">
-            <Monto centavos={gastado} moneda={moneda} />
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="mb-1 text-xs text-muted-foreground">Disponible</p>
-          <p className="flex h-11 items-center justify-end lg:h-8">
-            <Monto
-              centavos={balance}
-              moneda={moneda}
-              className={cn("font-medium", balance < 0 ? "text-expense" : "text-income")}
-            />
-          </p>
-        </div>
-      </div>
-
-      {(percent !== null || enBolsillo !== null) && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {percent !== null
-            ? formatearMonto(asignadoSel, { moneda })
-            : `(${textoDeBasis(enBolsillo!)}% del bolsillo)`}
-        </p>
-      )}
-
-      <BarraTope className="mt-2" gastado={gastado} tope={asignadoSel} ritmo={ritmo} />
-
-      {/* Acordeon (DESIGN.md 8); cerrado, sus controles no reciben el foco. */}
-      <Desplegable abierto={abierto}>
-        <div className="mt-2 space-y-2 border-t border-border pt-2 text-sm">
-          <div className="flex min-h-11 items-center justify-between gap-3">
-            <span className="flex items-center gap-3">
-              {!etiqueta && (
-                <>
-                  <Interruptor
-                    encendido={cat.rollover === 1}
-                    onCambio={(v) => onAhorro(cat.id, v)}
-                    etiqueta="Ahorro: lo que no gastás pasa al mes siguiente"
-                  />
-                  Ahorro: lo que no gastás pasa al mes siguiente
-                </>
-              )}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-expense"
-              onClick={() => setConfirmarQuitar(true)}
-            >
-              <Trash2 className="h-4 w-4" /> Quitar
-            </Button>
-          </div>
-          <div className="flex min-h-11 items-center gap-3">
-            <Interruptor
-              encendido={autoOn}
-              onCambio={(v) => onToggleAuto(cat.id, v)}
-              etiqueta="Asignar automáticamente cada mes"
-            />
-            Asignar automáticamente cada mes
-          </div>
-          {bolsillos.length > 0 && (
-            <Campo etiqueta="Bolsillo">
-              <SelectorEntidad
-                opciones={bolsillos}
-                valor={bucketId}
-                onCambio={(id) =>
-                  onMover(cat.id, id).catch(() =>
-                    anunciar("No se pudo mover el tope.", { importante: true }),
-                  )
-                }
-                titulo="Bolsillo"
-                placeholder="Sin bolsillo"
-                vacio="Sin bolsillo"
-              />
-            </Campo>
-          )}
-          {bucketId && (
-            <Campo etiqueta="Asignar en">
-              <Segmentado
-                etiqueta="Asignar en"
-                opciones={[
-                  { valor: "monto", etiqueta: "Monto" },
-                  { valor: "pct", etiqueta: "%" },
-                ]}
-                valor={percent === null ? "monto" : "pct"}
-                onCambio={(v) =>
-                  onModo(cat.id, v === "pct").catch(() =>
-                    anunciar("No se pudo cambiar el modo del tope.", { importante: true }),
-                  )
-                }
-              />
-            </Campo>
-          )}
-          {autoOn && (
+          {percent !== null && (
             <p className="text-xs text-muted-foreground">
-              Cada mes se asigna solo el monto de arriba (editalo y la regla se actualiza).
+              Hoy vale {formatearMonto(asignadoSel, { moneda })}
             </p>
           )}
         </div>
-      </Desplegable>
-
+      </Campo>
+      {bolsillos.length > 0 && (
+        <Campo etiqueta="Bolsillo">
+          <SelectorEntidad
+            opciones={bolsillos}
+            valor={bucketId}
+            onCambio={(id) => onMover(cat.id, id).catch(falla("No se pudo mover el sobre."))}
+            titulo="Bolsillo"
+            placeholder="Sin bolsillo"
+            vacio="Sin bolsillo"
+          />
+        </Campo>
+      )}
+      <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        <span>Repetir cada mes</span>
+        <Interruptor
+          encendido={autoOn}
+          onCambio={(v) => onToggleAuto(cat.id, v)}
+          etiqueta="Repetir cada mes"
+        />
+      </div>
+      {!soloMide && (
+        <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+          <span>Ahorro: lo que no gastás pasa al mes siguiente</span>
+          <Interruptor
+            encendido={cat.rollover === 1}
+            onCambio={(v) => onAhorro(cat.id, v)}
+            etiqueta="Ahorro: lo que no gastás pasa al mes siguiente"
+          />
+        </div>
+      )}
+      <Button
+        variant="ghost"
+        className="w-full text-expense"
+        onClick={() => setConfirmarQuitar(true)}
+      >
+        <Trash2 className="h-4 w-4" /> Quitar sobre
+      </Button>
       <Confirmar
         destructivo
         abierta={confirmarQuitar}
         onOpenChange={setConfirmarQuitar}
-        titulo="Quitar tope"
-        // Dice todo lo que se borra: las asignaciones de todos los meses de esta
-        // moneda, no solo la del mes que se esta mirando, y la regla automatica.
-        detalle={`«${cat.name}» deja de tener tope. Se borran las asignaciones de todos los meses en ${moneda}${autoOn ? " y la asignación automática" : ""}. Los movimientos no se tocan.`}
+        titulo="Quitar sobre"
+        // Dice todo lo que se borra: todos los meses de esta moneda y la regla.
+        detalle={`«${cat.name}» deja de ser un sobre. Se borran las asignaciones de todos los meses en ${moneda}${autoOn ? " y la repetición mensual" : ""}. Los movimientos no se tocan.`}
         etiqueta="Quitar"
         onConfirmar={() => onQuitar(cat.id)}
       />
@@ -1425,11 +1383,11 @@ function FormAgregar({
       )}
       {destino.tipo === "categoria" && !candidatas.some((c) => c.id === destino.id && c.grupo) && (
         <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
-          <span>Tope de ahorro (el saldo acumula mes a mes)</span>
+          <span>Sobre de ahorro (el saldo acumula mes a mes)</span>
           <Interruptor
             encendido={ahorro}
             onCambio={setAhorro}
-            etiqueta="Tope de ahorro (el saldo acumula mes a mes)"
+            etiqueta="Sobre de ahorro (el saldo acumula mes a mes)"
           />
         </div>
       )}
@@ -1533,7 +1491,7 @@ function FormBolsillo({
         abierta={confirmar}
         onOpenChange={setConfirmar}
         titulo="Eliminar bolsillo"
-        detalle={`«${inicial.nombre}» se elimina. Sus topes no se borran: pasan a «Sin bolsillo».`}
+        detalle={`«${inicial.nombre}» se elimina. Sus sobres no se borran: pasan a «Sin bolsillo».`}
         etiqueta="Eliminar"
         onConfirmar={() => onBorrar(inicial.id!)}
       />

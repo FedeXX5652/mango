@@ -4,6 +4,15 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.17.3] - 2026-12-28
+
+### Cambiado
+
+- **Presupuesto más simple**: "Bolsillo" y "Sobre". Los bolsillos se abren y
+  cierran; cada sobre es una línea con su barra, y tocándolo se edita todo
+  (asignado, bolsillo, repetir, ahorro y quitar, al fondo).
+- La repetición mensual también cubre los sobres sobre categorías de un grupo.
+
 ## [1.17.2] - 2026-12-28
 
 ### Agregado

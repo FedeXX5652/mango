@@ -60,7 +60,7 @@ export function TarjetaTopes() {
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-muted-foreground">Topes del mes</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Sobres del mes</h2>
         <Link to="/presupuesto" className={ENLACE_SECCION}>
           Ver presupuesto
           <ChevronRight className="h-4 w-4" aria-hidden />
