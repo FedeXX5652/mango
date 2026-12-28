@@ -15,6 +15,7 @@ const accounts = new Table(
     currency: column.text,
     opening_balance: column.integer,
     off_budget: column.integer,
+    in_net_worth: column.integer,
     visibility: column.text,
     archived: column.integer,
     sort_order: column.integer,

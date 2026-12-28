@@ -32,6 +32,9 @@ class Account(Base, IdMixin, TimestampMixin):
         BigInteger, nullable=False, server_default=text("0")
     )
     off_budget: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    # Si suma en el patrimonio de Inicio (1.17.4). Aparte de off_budget: una
+    # inversion suma al patrimonio pero no es plata para gastar.
+    in_net_worth: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     visibility: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'private'"))
     color: Mapped[str | None] = mapped_column(Text)
     icon: Mapped[str | None] = mapped_column(Text)

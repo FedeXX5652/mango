@@ -23,6 +23,7 @@ class AccountBase(BaseModel):
     # Saldo inicial en centavos (entero). Puede ser negativo (ej: deuda de tarjeta).
     opening_balance: int = 0
     off_budget: bool = False
+    in_net_worth: bool = True
     visibility: Visibility = "private"
     color: str | None = None
     icon: str | None = None
@@ -51,6 +52,7 @@ class AccountUpdate(BaseModel):
     currency: Currency | None = None
     opening_balance: int | None = None
     off_budget: bool | None = None
+    in_net_worth: bool | None = None
     visibility: Visibility | None = None
     color: str | None = None
     icon: str | None = None

@@ -4,6 +4,14 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.17.4] - 2026-12-28
+
+### Cambiado
+
+- **Cada cuenta responde dos cosas por separado**: si suma al patrimonio y si es
+  plata para gastar (entra al presupuesto). Una inversión suma al patrimonio de
+  Inicio pero no al presupuesto; la plata de terceros, a ninguno.
+
 ## [1.17.3] - 2026-12-28
 
 ### Cambiado

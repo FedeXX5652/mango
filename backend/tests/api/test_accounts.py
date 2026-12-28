@@ -199,3 +199,16 @@ async def test_fondear_cuenta_conjunta_con_transferencia(api: SimpleNamespace) -
         },
     )
     assert r.status_code == 201, r.text
+
+
+async def test_patrimonio_y_presupuesto_son_independientes(api: SimpleNamespace) -> None:
+    # Una inversion (1.17.4): suma al patrimonio pero no es plata para gastar.
+    payload = _payload(type="investment", off_budget=True)
+    resp = await api.client.post("/api/v1/accounts", json=payload)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["in_net_worth"] is True
+    assert resp.json()["off_budget"] is True
+    resp = await api.client.patch(f"/api/v1/accounts/{payload['id']}", json={"in_net_worth": False})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["in_net_worth"] is False
+    assert resp.json()["off_budget"] is True

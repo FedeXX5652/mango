@@ -32,6 +32,7 @@ interface SaldoCuenta {
   type: string
   currency: string
   off_budget: number
+  in_net_worth: number
   archived: number
   balance: number
 }
@@ -61,7 +62,7 @@ const MAX_CUENTAS = 4
 // `transactions` es solo lo mio: mis cuentas no cambian por lo que pagan los
 // demas miembros (0014).
 const SQL_SALDOS = `
-  SELECT a.id, a.name, a.type, a.currency, a.off_budget, a.archived,
+  SELECT a.id, a.name, a.type, a.currency, a.off_budget, a.in_net_worth, a.archived,
     ${saldoCuenta()} AS balance
   FROM accounts a
   WHERE a.deleted_at IS NULL AND a.owner_id IS NOT NULL
@@ -91,7 +92,8 @@ export function Inicio() {
   const patrimonio = useMemo<SaldoMoneda[]>(() => {
     const porMoneda = new Map<string, number>()
     for (const c of cuentas) {
-      if (c.off_budget || c.archived) continue
+      // Lo que suma al patrimonio (1.17.4), no lo que es plata para gastar.
+      if (c.in_net_worth === 0 || c.archived) continue
       porMoneda.set(c.currency, (porMoneda.get(c.currency) ?? 0) + c.balance)
     }
     return [...porMoneda.entries()].sort().map(([moneda, saldo]) => ({ moneda, saldo }))

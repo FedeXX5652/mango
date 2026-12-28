@@ -275,6 +275,7 @@ CREATE TABLE accounts (
     opening_balance     BIGINT NOT NULL DEFAULT 0,
     -- Se excluye del patrimonio (ej: cuenta de un tercero)
     off_budget          BOOLEAN NOT NULL DEFAULT false,
+    in_net_worth        BOOLEAN NOT NULL DEFAULT true,
     visibility          TEXT NOT NULL DEFAULT 'private',
     color               TEXT,
     icon                TEXT,

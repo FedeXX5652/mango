@@ -43,6 +43,7 @@ interface Cuenta {
   currency: string
   opening_balance: number
   off_budget: number
+  in_net_worth: number
   archived: number
   // El saldo de hoy, con la formula de siempre (lib/saldos).
   balance: number
@@ -75,7 +76,7 @@ export function Cuentas() {
   const { data: todas } = useQuery<Cuenta>(
     // Solo personales: las cuentas conjuntas del grupo se administran en la
     // pantalla del grupo (owner_id NULL, ver 0016).
-    `SELECT a.id, a.name, a.type, a.currency, a.opening_balance, a.off_budget, a.archived,
+    `SELECT a.id, a.name, a.type, a.currency, a.opening_balance, a.off_budget, a.in_net_worth, a.archived,
        a.brand, a.last4, a.closing_day, a.due_day, a.credit_limit, a.parent_account_id,
        ${saldoCuenta()} AS balance
      FROM accounts a WHERE a.deleted_at IS NULL AND a.owner_id IS NOT NULL
@@ -522,6 +523,7 @@ function FormularioCuenta({
     inicial ? aTextoEditable(inicial.opening_balance, inicial.currency) : "",
   )
   const [offBudget, setOffBudget] = useState(inicial?.off_budget === 1)
+  const [enPatrimonio, setEnPatrimonio] = useState(inicial ? inicial.in_net_worth !== 0 : true)
   // Tarjeta de credito (0034).
   const [marca, setMarca] = useState(inicial?.brand ?? "")
   const [last4, setLast4] = useState(inicial?.last4 ?? "")
@@ -570,9 +572,18 @@ function FormularioCuenta({
         // Si cambia el dia de vencimiento, el servidor corre su recordatorio.
         await db.execute(
           `UPDATE accounts SET name = ?, type = ?, currency = ?, opening_balance = ?, off_budget = ?,
-             brand = ?, last4 = ?, closing_day = ?, due_day = ?, credit_limit = ?
+             in_net_worth = ?, brand = ?, last4 = ?, closing_day = ?, due_day = ?, credit_limit = ?
            WHERE id = ?`,
-          [name.trim(), type, cur, opening, offBudget ? 1 : 0, ...datos, inicial.id],
+          [
+            name.trim(),
+            type,
+            cur,
+            opening,
+            offBudget ? 1 : 0,
+            enPatrimonio ? 1 : 0,
+            ...datos,
+            inicial.id,
+          ],
         )
       } else {
         await db.execute(
@@ -580,9 +591,20 @@ function FormularioCuenta({
           // `owner_id IS NOT NULL`, y sin el una cuenta creada sin conexion no
           // aparecia hasta sincronizar. El servidor lo ignora y pone el suyo.
           `INSERT INTO accounts (id, owner_id, name, type, currency, opening_balance, off_budget,
-             visibility, archived, sort_order, brand, last4, closing_day, due_day, credit_limit)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'private', 0, 0, ?, ?, ?, ?, ?)`,
-          [id, usuarioActualId(), name.trim(), type, cur, opening, offBudget ? 1 : 0, ...datos],
+             in_net_worth, visibility, archived, sort_order, brand, last4, closing_day, due_day,
+             credit_limit)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'private', 0, 0, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            usuarioActualId(),
+            name.trim(),
+            type,
+            cur,
+            opening,
+            offBudget ? 1 : 0,
+            enPatrimonio ? 1 : 0,
+            ...datos,
+          ],
         )
       }
       // El saldo en otra moneda (0034): se crea, se renombra o se saca.
@@ -721,12 +743,22 @@ function FormularioCuenta({
         />
       </Campo>
       {/* Binario: Interruptor, no checkbox nativo (DESIGN.md 7; el nativo media 13 px). */}
+      {/* Dos preguntas distintas (1.17.4): una inversion suma al patrimonio pero
+          no es plata para gastar; la plata de terceros no va en ninguno. */}
       <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
-        <span>No contar en el patrimonio (plata de terceros)</span>
+        <span>Sumar al patrimonio</span>
         <Interruptor
-          encendido={offBudget}
-          onCambio={setOffBudget}
-          etiqueta="No contar en el patrimonio (plata de terceros)"
+          encendido={enPatrimonio}
+          onCambio={setEnPatrimonio}
+          etiqueta="Sumar al patrimonio"
+        />
+      </div>
+      <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        <span>Usar en el presupuesto (plata para gastar)</span>
+        <Interruptor
+          encendido={!offBudget}
+          onCambio={(v) => setOffBudget(!v)}
+          etiqueta="Usar en el presupuesto (plata para gastar)"
         />
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
