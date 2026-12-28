@@ -3,15 +3,16 @@ import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 
 import { EncabezadoDia } from "@/componentes/EncabezadoDia"
+import { ResumenLista } from "@/componentes/ResumenLista"
+import { SelectorCategoria } from "@/componentes/SelectorCategoria"
+import { SelectorEntidad } from "@/componentes/SelectorEntidad"
 import { CabeceraPestana } from "@/componentes/SelectorEspacio"
 import { Vacio } from "@/componentes/Vacio"
 import { ConPanel } from "@/componentes/ConPanel"
 import { FilaHistoria, HojaPago } from "@/componentes/grupo/Historia"
 import { Button } from "@/componentes/ui/button"
 import { ListaInset } from "@/componentes/ui/listaInset"
-import { Select } from "@/componentes/ui/select"
 import { type PagoGrupo, armarHistoria, useGrupo } from "@/hooks/useGrupo"
-import { ordenarJerarquico } from "@/lib/categorias"
 import { useGrupoDeRuta } from "@/hooks/useEspacio"
 import { CargandoGrupo, GrupoNoEncontrado } from "@/pantallas/grupo/comun"
 import { useMonedaBase } from "@/hooks/monedaBase"
@@ -33,8 +34,11 @@ export function MovimientosGrupo() {
   const [anioParam, mesParam] = (params.get("mes") ?? "").split("-").map(Number)
   const anio = anioParam || hoy.getFullYear()
   const mes = mesParam ? mesParam - 1 : hoy.getMonth()
+  // Listas de ids separados por coma (?quien=a,b): dentro de un filtro vale
+  // cualquiera, entre filtros todos.
   const quien = params.get("quien") ?? ""
   const categoriaId = params.get("categoria") ?? ""
+
   const [pago, setPago] = useState<PagoGrupo | null>(null)
 
   function cambiar(clave: string, valor: string) {
@@ -53,12 +57,24 @@ export function MovimientosGrupo() {
 
   const porDia = useMemo(() => {
     // Un filtro de categoria es de gastos: los pagos no tienen categoria.
+    const quienes = quien.split(",").filter(Boolean)
+    // Elegir una categoria madre incluye a sus hijas.
+    const categoriasElegidas = categoriaId.split(",").filter(Boolean)
+    const catsFiltro = new Set(
+      datos.categorias
+        .filter(
+          (c) =>
+            categoriasElegidas.includes(c.id) ||
+            (c.parent_id && categoriasElegidas.includes(c.parent_id)),
+        )
+        .map((c) => c.id),
+    )
     const gastos = datos.gastos.filter(
       (g) =>
         g.occurred_at >= desde &&
         g.occurred_at < hasta &&
-        (!quien || g.owner_id === quien) &&
-        (!categoriaId || g.category_id === categoriaId),
+        (!quien || quienes.includes(g.owner_id)) &&
+        (!categoriaId || catsFiltro.has(g.category_id ?? "")),
     )
     const pagos = categoriaId
       ? []
@@ -66,14 +82,16 @@ export function MovimientosGrupo() {
           (p) =>
             p.occurred_at >= desde &&
             p.occurred_at < hasta &&
-            (!quien || p.from_user_id === quien || p.to_user_id === quien),
+            (!quien || quienes.includes(p.from_user_id) || quienes.includes(p.to_user_id)),
         )
     // Los aportes a la conjunta tampoco tienen categoria; "quien" es quien puso.
     const aportes = categoriaId
       ? []
       : datos.aportes.filter(
           (a) =>
-            a.occurred_at >= desde && a.occurred_at < hasta && (!quien || a.owner_id === quien),
+            a.occurred_at >= desde &&
+            a.occurred_at < hasta &&
+            (!quien || quienes.includes(a.owner_id)),
         )
     const grupos = new Map<string, ReturnType<typeof armarHistoria>>()
     for (const it of armarHistoria(gastos, pagos, aportes)) {
@@ -81,7 +99,7 @@ export function MovimientosGrupo() {
       grupos.set(dia, [...(grupos.get(dia) ?? []), it])
     }
     return [...grupos.entries()]
-  }, [datos.gastos, datos.pagos, datos.aportes, desde, hasta, quien, categoriaId])
+  }, [datos.gastos, datos.pagos, datos.aportes, datos.categorias, desde, hasta, quien, categoriaId])
 
   if (cargando) return <CargandoGrupo />
   if (!grupo) return <GrupoNoEncontrado />
@@ -90,9 +108,6 @@ export function MovimientosGrupo() {
     const f = new Date(anio, mes + d, 1)
     cambiar("mes", `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}`)
   }
-
-  const categoriasGasto = ordenarJerarquico(datos.categorias)
-  const nombreCat = new Map(datos.categorias.map((c) => [c.id, c.name]))
 
   return (
     <ConPanel etiqueta="Detalle del movimiento">
@@ -122,30 +137,25 @@ export function MovimientosGrupo() {
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <Select
-            aria-label="Quién"
-            value={quien}
-            onChange={(e) => cambiar("quien", e.target.value)}
-          >
-            <option value="">Todos</option>
-            {datos.miembros.map((m) => (
-              <option key={m.user_id} value={m.user_id}>
-                {datos.nombre(m.user_id)}
-              </option>
-            ))}
-          </Select>
-          <Select
-            aria-label="Categoría"
-            value={categoriaId}
-            onChange={(e) => cambiar("categoria", e.target.value)}
-          >
-            <option value="">Toda categoría</option>
-            {categoriasGasto.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.parent_id ? `${nombreCat.get(c.parent_id) ?? "—"} › ${c.name}` : c.name}
-              </option>
-            ))}
-          </Select>
+          <SelectorEntidad
+            multiple
+            titulo="Quién"
+            placeholder="Todos"
+            vacio="Todos"
+            opciones={datos.miembros.map((m) => ({
+              id: m.user_id,
+              nombre: datos.nombre(m.user_id),
+            }))}
+            valor={quien}
+            onCambio={(v) => cambiar("quien", v)}
+          />
+          <SelectorCategoria
+            multiple
+            categorias={datos.categorias}
+            valor={categoriaId}
+            onCambio={(v) => cambiar("categoria", v)}
+            vacio="Toda categoría"
+          />
         </div>
 
         {porDia.length === 0 ? (
@@ -161,6 +171,17 @@ export function MovimientosGrupo() {
         ) : (
           // Los dias con el mismo aire y el mismo encabezado que en lo personal.
           <div className="space-y-4">
+            <ResumenLista
+              columnas={[
+                {
+                  rotulo: "Gastado",
+                  totales: gastoDelDia(
+                    porDia.flatMap(([, items]) => items),
+                    base,
+                  ),
+                },
+              ]}
+            />
             {porDia.map(([dia, items]) => (
               <section key={dia}>
                 <EncabezadoDia

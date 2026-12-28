@@ -1,6 +1,7 @@
 import { Check, ChevronRight } from "lucide-react"
 import { useId, useMemo, useState } from "react"
 
+import { Button } from "@/componentes/ui/button"
 import { useEtiquetaDeCampo } from "@/componentes/ui/campoContexto"
 import { Hoja } from "@/componentes/ui/hoja"
 import { Input } from "@/componentes/ui/input"
@@ -26,6 +27,10 @@ import { cn } from "@/lib/utils"
 // Con `libre` (1.15.1, el comercio) tambien se puede escribir algo que no esta en
 // la lista: el buscador es el campo de texto y "Usar «...»" lo elige. Reemplaza
 // al `<datalist>`, cuyo desplegable lo dibuja el navegador y se quedaba abierto.
+//
+// Con `multiple` (1.16.0, los filtros de Movimientos) se eligen varias: el valor
+// sigue siendo un string, con los ids separados por coma. Las filas se tildan y
+// la hoja se cierra con "Listo".
 
 export interface OpcionEntidad {
   id: string
@@ -55,6 +60,7 @@ export function SelectorEntidad({
   vacioSinOpciones = "No hay opciones todavía.",
   frecuentes = [],
   libre = false,
+  multiple = false,
   className,
 }: {
   opciones: OpcionEntidad[]
@@ -74,6 +80,7 @@ export function SelectorEntidad({
   frecuentes?: OpcionEntidad[]
   // Texto libre: el valor es lo escrito, este o no entre las opciones.
   libre?: boolean
+  multiple?: boolean
   className?: string
 }) {
   const [abierta, setAbierta] = useState(false)
@@ -83,8 +90,16 @@ export function SelectorEntidad({
   const idEtiqueta = useEtiquetaDeCampo()
   const idValor = useId()
 
-  const elegida =
-    opciones.find((o) => o.id === valor) ?? (libre && valor ? { id: valor, nombre: valor } : null)
+  const ids = multiple ? valor.split(",").filter(Boolean) : [valor]
+  const marcadas = multiple ? opciones.filter((o) => ids.includes(o.id)) : []
+  const elegida = multiple
+    ? marcadas.length === 0
+      ? null
+      : marcadas.length === 1
+        ? marcadas[0]
+        : { id: valor, nombre: `${marcadas.length} elegidas` }
+    : (opciones.find((o) => o.id === valor) ??
+      (libre && valor ? { id: valor, nombre: valor } : null))
 
   const visibles = useMemo(() => {
     const q = sinTildes(busqueda)
@@ -105,6 +120,11 @@ export function SelectorEntidad({
   const muestraIcono = opciones.some((o) => o.icono !== undefined)
 
   function elegir(id: string) {
+    if (multiple) {
+      // Vacio limpia todo; el resto se tilda y se destilda sin cerrar.
+      onCambio(ids.includes(id) ? ids.filter((x) => x !== id).join(",") : [...ids, id].join(","))
+      return
+    }
     onCambio(id)
     setAbierta(false)
   }
@@ -114,6 +134,12 @@ export function SelectorEntidad({
       <button
         type="button"
         aria-labelledby={idEtiqueta ? `${idEtiqueta} ${idValor}` : undefined}
+        // Fuera de un `Campo` (la barra de filtros) el nombre seria solo el valor.
+        aria-label={
+          multiple && !idEtiqueta
+            ? `${titulo}: ${elegida?.nombre ?? vacio ?? placeholder}`
+            : undefined
+        }
         onClick={() => {
           // Con texto libre se abre con lo escrito, para corregirlo.
           setBusqueda(libre ? valor : "")
@@ -172,7 +198,12 @@ export function SelectorEntidad({
               <h3 className="text-xs font-semibold text-muted-foreground">Frecuentes</h3>
               <div className="flex flex-wrap gap-2">
                 {frecuentes.map((o) => (
-                  <Chip key={o.id} o={o} elegida={o.id === valor} onElegir={() => elegir(o.id)} />
+                  <Chip
+                    key={o.id}
+                    o={o}
+                    elegida={ids.includes(o.id)}
+                    onElegir={() => elegir(o.id)}
+                  />
                 ))}
               </div>
             </section>
@@ -206,7 +237,7 @@ export function SelectorEntidad({
                     o={{ id: "", nombre: vacio }}
                     elegida={valor === ""}
                     conIcono={false}
-                    onElegir={() => elegir("")}
+                    onElegir={() => (multiple ? onCambio("") : elegir(""))}
                     apagada
                   />
                 )}
@@ -217,7 +248,7 @@ export function SelectorEntidad({
                     <Fila
                       key={o.id}
                       o={o}
-                      elegida={o.id === valor}
+                      elegida={ids.includes(o.id)}
                       conIcono={muestraIcono}
                       // Buscando no se sangra: la madre puede no estar entre los
                       // resultados y la sangria colgaria de la nada.
@@ -229,6 +260,7 @@ export function SelectorEntidad({
               </ListaInset>
             )}
           </div>
+          {multiple && <Button onClick={() => setAbierta(false)}>Listo</Button>}
         </div>
       </Hoja>
     </>

@@ -29,7 +29,8 @@ import { Button } from "@/componentes/ui/button"
 import { Campo } from "@/componentes/ui/campo"
 import { Hoja } from "@/componentes/ui/hoja"
 import { Input } from "@/componentes/ui/input"
-import { Select } from "@/componentes/ui/select"
+import { ResumenLista } from "@/componentes/ResumenLista"
+import { SelectorEntidad } from "@/componentes/SelectorEntidad"
 import { CabeceraPestana } from "@/componentes/SelectorEspacio"
 import { useConexion } from "@/hooks/conexion"
 import { EncabezadoDia } from "@/componentes/EncabezadoDia"
@@ -62,6 +63,7 @@ interface Opcion {
   name: string
   kind?: string
   parent_id?: string | null
+  icon?: string | null
   // Nombre del grupo, en las categorias de un grupo (0014).
   grupo?: string | null
 }
@@ -176,6 +178,12 @@ const TIPOS_FILTRO: Record<string, string> = {
   income: "Ingresos",
   transfer: "Transferencias",
 }
+const TIPOS_LISTA = Object.entries(TIPOS_FILTRO).map(([id, name]) => ({ id, name }))
+
+// Los filtros son listas de ids separados por coma (?categoria=a,b): dentro de
+// un filtro vale cualquiera (OR), entre filtros todos (AND).
+const partir = (v: string) => v.split(",").filter(Boolean)
+const marcas = (n: number) => Array(n).fill("?").join(",")
 
 export function Movimientos() {
   const navigate = useNavigate()
@@ -223,22 +231,25 @@ export function Movimientos() {
   const { data: categorias } = useQuery<Opcion>(
     // Con el nombre del grupo: una categoria de Casa y una personal pueden
     // llamarse igual ("Comida"), y en el filtro tienen que distinguirse.
-    `SELECT c.id, c.name, c.kind, c.parent_id, g.name AS grupo
+    `SELECT c.id, c.name, c.kind, c.parent_id, c.icon, g.name AS grupo
      FROM categories c LEFT JOIN groups g ON g.id = c.group_id
      WHERE c.deleted_at IS NULL ORDER BY c.name`,
   )
-  const nombreCat = useMemo(() => new Map(categorias.map((c) => [c.id, c.name])), [categorias])
   const { data: etiquetas } = useQuery<Opcion>(
     "SELECT id, name FROM tags WHERE deleted_at IS NULL AND archived = 0",
   )
-  // Un id de la direccion que ya no existe (una cuenta borrada, un enlace viejo)
-  // no filtra: si no, la lista quedaba vacia con el selector en "Toda cuenta".
-  // Mientras la lista todavia no llego, se respeta.
-  const vigente = (id: string, lista: { id: string }[]) =>
-    !id || lista.length === 0 || lista.some((x) => x.id === id) ? id : ""
-  const cuentaId = vigente(param("cuenta"), cuentas)
-  const categoriaId = vigente(param("categoria"), categorias)
-  const etiquetaId = vigente(param("etiqueta"), etiquetas)
+  // Los ids de la direccion que ya no existen (una cuenta borrada, un enlace
+  // viejo) no filtran: si no, la lista quedaba vacia con el selector en "Toda
+  // cuenta". Mientras la lista todavia no llego, se respeta.
+  const vigentes = (v: string, lista: { id: string }[]) =>
+    lista.length === 0
+      ? v
+      : partir(v)
+          .filter((id) => lista.some((x) => x.id === id))
+          .join(",")
+  const cuentaId = vigentes(param("cuenta"), cuentas)
+  const categoriaId = vigentes(param("categoria"), categorias)
+  const etiquetaId = vigentes(param("etiqueta"), etiquetas)
   const base = useMonedaBase()
   // Cuantos movimientos del mes esperan el monto debitado del banco.
   const { data: sinConversion } = useQuery<{ n: number }>(
@@ -269,20 +280,29 @@ export function Movimientos() {
     const cond = ["t.deleted_at IS NULL", "t.occurred_at >= ?", "t.occurred_at < ?"]
     const p: (string | number)[] = [inicio, fin]
     if (tipo) {
-      cond.push("t.kind = ?")
-      p.push(tipo)
+      cond.push(`t.kind IN (${marcas(partir(tipo).length)})`)
+      p.push(...partir(tipo))
     }
     if (cuentaId) {
-      cond.push("(t.account_id = ? OR t.transfer_account_id = ?)")
-      p.push(cuentaId, cuentaId)
+      const ids = partir(cuentaId)
+      cond.push(
+        `(t.account_id IN (${marcas(ids.length)}) OR t.transfer_account_id IN (${marcas(ids.length)}))`,
+      )
+      p.push(...ids, ...ids)
     }
     if (categoriaId) {
-      cond.push("t.category_id = ?")
-      p.push(categoriaId)
+      // Elegir una categoria madre incluye a sus hijas.
+      const elegidas = partir(categoriaId)
+      const hijas = categorias
+        .filter((c) => c.parent_id && elegidas.includes(c.parent_id))
+        .map((c) => c.id)
+      const ids = [...new Set([...elegidas, ...hijas])]
+      cond.push(`t.category_id IN (${marcas(ids.length)})`)
+      p.push(...ids)
     }
     if (monedaFiltro) {
-      cond.push("t.currency = ?")
-      p.push(monedaFiltro)
+      cond.push(`t.currency IN (${marcas(partir(monedaFiltro).length)})`)
+      p.push(...partir(monedaFiltro))
     }
     if (soloSinConversion) {
       cond.push(`t.amount_account IS NULL AND a.currency IS NOT NULL AND a.currency <> t.currency`)
@@ -291,9 +311,9 @@ export function Movimientos() {
       // EXISTS y no JOIN: un movimiento con varias etiquetas no debe duplicarse.
       cond.push(
         `EXISTS (SELECT 1 FROM transaction_tags tt
-                 WHERE tt.transaction_id = t.id AND tt.tag_id = ? AND tt.deleted_at IS NULL)`,
+                 WHERE tt.transaction_id = t.id AND tt.tag_id IN (${marcas(partir(etiquetaId).length)}) AND tt.deleted_at IS NULL)`,
       )
-      p.push(etiquetaId)
+      p.push(...partir(etiquetaId))
     }
     if (texto.trim()) {
       cond.push("(t.payee LIKE ? OR t.notes LIKE ?)")
@@ -313,7 +333,18 @@ export function Movimientos() {
             ORDER BY t.occurred_at DESC`,
       params: p,
     }
-  }, [anio, mes, tipo, cuentaId, categoriaId, etiquetaId, monedaFiltro, soloSinConversion, texto])
+  }, [
+    anio,
+    mes,
+    tipo,
+    cuentaId,
+    categoriaId,
+    categorias,
+    etiquetaId,
+    monedaFiltro,
+    soloSinConversion,
+    texto,
+  ])
 
   const { data: mesMovs, isLoading: cargaMovs } = useQuery<Fila>(sql, params)
 
@@ -347,105 +378,66 @@ export function Movimientos() {
   // Los filtros, una sola vez: van en la barra (escritorio) o en la hoja
   // (movil). Cada uno con nombre: la opcion "Toda cuenta" no le dice al lector
   // de pantalla que se esta filtrando (WCAG 4.1.2; axe lo marcaba critico).
+  function filtro(
+    clave: string,
+    etiqueta: string,
+    vacio: string,
+    valor: string,
+    lista: { id: string; name: string }[],
+  ) {
+    return {
+      clave,
+      etiqueta,
+      control: (
+        <SelectorEntidad
+          multiple
+          titulo={etiqueta}
+          placeholder={vacio}
+          vacio={vacio}
+          opciones={lista.map((x) => ({ id: x.id, nombre: x.name }))}
+          valor={valor}
+          onCambio={(v) => cambiar({ [clave]: v })}
+        />
+      ),
+    }
+  }
   const selectores: { clave: string; etiqueta: string; control: React.ReactNode }[] = [
-    {
-      clave: "tipo",
-      etiqueta: "Tipo",
-      control: (
-        <Select
-          aria-label="Tipo de movimiento"
-          value={tipo}
-          onChange={(e) => cambiar({ tipo: e.target.value })}
-        >
-          <option value="">Todos</option>
-          {Object.entries(TIPOS_FILTRO).map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
-        </Select>
-      ),
-    },
-    {
-      clave: "cuenta",
-      etiqueta: "Cuenta",
-      control: (
-        <Select
-          aria-label="Cuenta"
-          value={cuentaId}
-          onChange={(e) => cambiar({ cuenta: e.target.value })}
-        >
-          <option value="">Toda cuenta</option>
-          {cuentas.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
-      ),
-    },
+    filtro("tipo", "Tipo", "Todos", tipo, TIPOS_LISTA),
+    filtro("cuenta", "Cuenta", "Toda cuenta", cuentaId, cuentas),
     {
       clave: "categoria",
       etiqueta: "Categoría",
       control: (
-        <Select
-          aria-label="Categoría"
-          value={categoriaId}
-          onChange={(e) => cambiar({ categoria: e.target.value })}
-        >
-          <option value="">Toda categoría</option>
-          {ordenarJerarquico(categorias).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.parent_id ? `${nombreCat.get(c.parent_id) ?? "—"} › ${c.name}` : c.name}
-              {c.grupo ? ` · ${c.grupo}` : ""}
-            </option>
-          ))}
-        </Select>
+        <SelectorEntidad
+          multiple
+          titulo="Categoría"
+          placeholder="Toda categoría"
+          vacio="Toda categoría"
+          opciones={ordenarJerarquico(categorias).map((c) => ({
+            id: c.id,
+            nombre: c.name,
+            detalle: c.grupo,
+            icono: c.icon ?? null,
+            sangria: !!c.parent_id,
+          }))}
+          valor={categoriaId}
+          onCambio={(v) => cambiar({ categoria: v })}
+        />
       ),
     },
     ...(monedas.length > 1
       ? [
-          {
-            clave: "moneda",
-            etiqueta: "Moneda",
-            control: (
-              <Select
-                aria-label="Moneda"
-                value={monedaFiltro}
-                onChange={(e) => cambiar({ moneda: e.target.value })}
-              >
-                <option value="">Toda moneda</option>
-                {monedas.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </Select>
-            ),
-          },
+          filtro(
+            "moneda",
+            "Moneda",
+            "Toda moneda",
+            monedaFiltro,
+            monedas.map((m) => ({ id: m, name: m })),
+          ),
         ]
       : []),
     ...(etiquetasOrden.length > 0
-      ? [
-          {
-            clave: "etiqueta",
-            etiqueta: "Etiqueta",
-            control: (
-              <Select
-                aria-label="Etiqueta"
-                value={etiquetaId}
-                onChange={(e) => cambiar({ etiqueta: e.target.value })}
-              >
-                <option value="">Toda etiqueta</option>
-                {etiquetasOrden.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name}
-                  </option>
-                ))}
-              </Select>
-            ),
-          },
-        ]
+      ? [filtro("etiqueta", "Etiqueta", "Toda etiqueta", etiquetaId, etiquetasOrden)]
       : []),
   ]
   const buscador = (
@@ -459,22 +451,32 @@ export function Movimientos() {
     />
   )
   // Lo que esta filtrando ahora, para los chips del movil.
+  // Un chip por filtro: los nombres si son pocos, la cuenta si son muchos.
+  const chip = (
+    clave: string,
+    ids: string,
+    lista: { id: string; name: string }[],
+    plural: string,
+  ) => {
+    if (!ids) return null
+    const nombres = partir(ids).map((id) => lista.find((x) => x.id === id)?.name ?? id)
+    return {
+      clave,
+      texto: nombres.length <= 2 ? nombres.join(" y ") : `${nombres.length} ${plural}`,
+    }
+  }
   const activos = [
-    tipo && { clave: "tipo", texto: TIPOS_FILTRO[tipo] ?? tipo },
-    cuentaId && {
-      clave: "cuenta",
-      texto: cuentas.find((c) => c.id === cuentaId)?.name ?? "Cuenta",
-    },
-    categoriaId && {
-      clave: "categoria",
-      texto: categorias.find((c) => c.id === categoriaId)?.name ?? "Categoría",
-    },
-    monedaFiltro && { clave: "moneda", texto: monedaFiltro },
-    etiquetaId && {
-      clave: "etiqueta",
-      texto: etiquetas.find((e) => e.id === etiquetaId)?.name ?? "Etiqueta",
-    },
-  ].filter((a): a is { clave: string; texto: string } => Boolean(a))
+    chip("tipo", tipo, TIPOS_LISTA, "tipos"),
+    chip("cuenta", cuentaId, cuentas, "cuentas"),
+    chip("categoria", categoriaId, categorias, "categorías"),
+    chip(
+      "moneda",
+      monedaFiltro,
+      monedas.map((m) => ({ id: m, name: m })),
+      "monedas",
+    ),
+    chip("etiqueta", etiquetaId, etiquetas, "etiquetas"),
+  ].filter((a) => a !== null)
   // Todo lo que achica la lista del mes, para el estado vacio: los selectores,
   // la busqueda, "sin el monto debitado" y el dia elegido.
   const hayFiltros = activos.length > 0 || texto.trim() !== "" || soloSinConversion || !!diaSel
@@ -684,6 +686,25 @@ export function Movimientos() {
               )
             ) : (
               <div className="space-y-4">
+                <ResumenLista
+                  columnas={[
+                    {
+                      rotulo: "Ingresos",
+                      totales: netoDelDia(
+                        lista.filter((f) => f.kind === "income"),
+                        base,
+                      ),
+                    },
+                    {
+                      rotulo: "Egresos",
+                      totales: netoDelDia(
+                        lista.filter((f) => f.kind === "expense"),
+                        base,
+                      ),
+                    },
+                    { rotulo: "Resultado", totales: netoDelDia(lista, base) },
+                  ]}
+                />
                 {grupos.map(([clave, filas]) => (
                   <section key={clave}>
                     <EncabezadoDia

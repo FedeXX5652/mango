@@ -4,6 +4,17 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.16.0] - 2026-12-28
+
+### Agregado
+
+- **Totales de lo que estás viendo en Movimientos**: arriba de la lista,
+  ingresos, egresos y resultado del mes con los filtros, la búsqueda y el día
+  elegidos, por moneda. En un grupo, lo gastado.
+- **Varios a la vez en cada filtro**: cuentas, categorías, etiquetas, monedas y
+  tipos (en un grupo, quién y categoría). Dentro de un filtro suma ("Comida o
+  Salidas"), entre filtros achica ("y con ♥"). Una categoría madre trae sus hijas.
+
 ## [1.15.1] - 2026-11-13
 
 ### Cambiado

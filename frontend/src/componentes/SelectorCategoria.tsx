@@ -41,12 +41,14 @@ export function SelectorCategoria({
   onCambio,
   placeholder = "Elegí una categoría",
   vacio,
+  multiple,
 }: {
   categorias: CategoriaElegible[]
   valor: string
   onCambio: (id: string) => void
   placeholder?: string
   vacio?: string
+  multiple?: boolean
 }) {
   const { data: uso } = useQuery<{ id: string; n: number }>(SQL_USO)
 
@@ -99,6 +101,7 @@ export function SelectorCategoria({
       titulo="Categoría"
       placeholder={placeholder}
       vacio={vacio}
+      multiple={multiple}
     />
   )
 }
