@@ -58,6 +58,10 @@ interface Cuenta {
   // Saldo que informa el banco y su dia (0038), y el de Mango a ese dia.
   bank_balance: number | null
   bank_balance_at: string | null
+  // Con que se reconoce la cuenta en los avisos del banco (0038).
+  debit_last4: string | null
+  cbu: string | null
+  alias: string | null
   balance_banco: number | null
 }
 
@@ -83,7 +87,7 @@ export function Cuentas() {
     // pantalla del grupo (owner_id NULL, ver 0016).
     `SELECT a.id, a.name, a.type, a.currency, a.opening_balance, a.off_budget, a.in_net_worth, a.archived,
        a.brand, a.last4, a.closing_day, a.due_day, a.credit_limit, a.parent_account_id,
-       a.bank_balance, a.bank_balance_at,
+       a.bank_balance, a.bank_balance_at, a.debit_last4, a.cbu, a.alias,
        CASE WHEN a.bank_balance IS NOT NULL THEN ${saldoCuenta("transactions", "a.bank_balance_at")} END AS balance_banco,
        ${saldoCuenta()} AS balance
      FROM accounts a WHERE a.deleted_at IS NULL AND a.owner_id IS NOT NULL
@@ -603,11 +607,16 @@ function FormularioCuenta({
     inicial?.bank_balance != null ? aTextoEditable(inicial.bank_balance, inicial.currency) : "",
   )
   const [bancoAl, setBancoAl] = useState(inicial?.bank_balance_at ?? fechaISO(new Date()))
+  // Para reconocer la cuenta en los avisos (0038): debito, CBU, alias.
+  const [debito, setDebito] = useState(inicial?.debit_last4 ?? "")
+  const [cbu, setCbu] = useState(inicial?.cbu ?? "")
+  const [alias, setAlias] = useState(inicial?.alias ?? "")
   const otra = otraMoneda(currency.toUpperCase())
   const saldoOtra = saldos.find((s) => s.currency === otra)
   const [conOtra, setConOtra] = useState(Boolean(saldoOtra))
   const [error, setError] = useState("")
   const tarjeta = type === "credit_card"
+  const deBanco = !tarjeta && type !== "cash" && type !== "loan"
   // Una tarjeta que ya tiene saldo en otra moneda no cambia de tipo (el servidor
   // tampoco lo deja): primero se saca ese saldo.
   const tipoFijo = Boolean(inicial) && inicial?.type === "credit_card" && saldos.length > 0
@@ -635,6 +644,13 @@ function FormularioCuenta({
     const bancoCentavos = banco.trim() ? aCentavos(banco, cur) : null
     if (banco.trim() && (bancoCentavos === null || !bancoAl))
       return setError("El saldo del banco es un monto, con su fecha")
+    if (deBanco && debito.trim() && !/^\d{4}$/.test(debito.trim()))
+      return setError("Los últimos 4 de la débito son cuatro números")
+    if (deBanco && cbu.trim() && !/^\d{22}$/.test(cbu.trim()))
+      return setError("El CBU/CVU son 22 números")
+    const banco3 = deBanco
+      ? [debito.trim() || null, cbu.trim() || null, alias.trim() || null]
+      : [null, null, null]
     // Los datos de tarjeta, solo en una tarjeta (el servidor lo exige).
     const datos = tarjeta
       ? [marca.trim() || null, last4.trim() || null, dia(cierre), dia(vence), limiteCentavos]
@@ -647,7 +663,7 @@ function FormularioCuenta({
         await db.execute(
           `UPDATE accounts SET name = ?, type = ?, currency = ?, opening_balance = ?, off_budget = ?,
              in_net_worth = ?, brand = ?, last4 = ?, closing_day = ?, due_day = ?, credit_limit = ?,
-             bank_balance = ?, bank_balance_at = ?
+             bank_balance = ?, bank_balance_at = ?, debit_last4 = ?, cbu = ?, alias = ?
            WHERE id = ?`,
           [
             name.trim(),
@@ -659,6 +675,7 @@ function FormularioCuenta({
             ...datos,
             bancoCentavos,
             bancoCentavos === null ? null : bancoAl,
+            ...banco3,
             inicial.id,
           ],
         )
@@ -669,8 +686,8 @@ function FormularioCuenta({
           // aparecia hasta sincronizar. El servidor lo ignora y pone el suyo.
           `INSERT INTO accounts (id, owner_id, name, type, currency, opening_balance, off_budget,
              in_net_worth, visibility, archived, sort_order, brand, last4, closing_day, due_day,
-             credit_limit, bank_balance, bank_balance_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'private', 0, 0, ?, ?, ?, ?, ?, ?, ?)`,
+             credit_limit, bank_balance, bank_balance_at, debit_last4, cbu, alias)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'private', 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
             usuarioActualId(),
@@ -683,6 +700,7 @@ function FormularioCuenta({
             ...datos,
             bancoCentavos,
             bancoCentavos === null ? null : bancoAl,
+            ...banco3,
           ],
         )
       }
@@ -749,6 +767,35 @@ function FormularioCuenta({
           Deja de ser tarjeta: al guardar se borran su cierre, su vencimiento, su marca y su límite,
           y su recordatorio de vencimiento.
         </p>
+      )}
+      {deBanco && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo etiqueta="Débito, últimos 4">
+              <Input
+                value={debito}
+                onChange={(e) => setDebito(e.target.value.replace(/\D/g, ""))}
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="1234"
+              />
+            </Campo>
+            <Campo etiqueta="Alias">
+              <Input value={alias} onChange={(e) => setAlias(e.target.value)} maxLength={40} />
+            </Campo>
+          </div>
+          <Campo etiqueta="CBU/CVU">
+            <Input
+              value={cbu}
+              onChange={(e) => setCbu(e.target.value.replace(/\D/g, ""))}
+              inputMode="numeric"
+              maxLength={22}
+            />
+          </Campo>
+          <p className="text-xs text-muted-foreground">
+            Opcionales: con esto Mango reconoce la cuenta en los avisos del banco.
+          </p>
+        </>
       )}
       {tarjeta && (
         <>

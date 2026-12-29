@@ -134,6 +134,9 @@ function Pendiente({ fila, onCerrar }: { fila: FilaBandeja; onCerrar: () => void
   const [cuenta, setCuenta] = useState(fila.account_id ?? "")
   const [payee, setPayee] = useState(fila.payee ?? "")
   const [recordar, setRecordar] = useState(false)
+  // Aviso sin cuenta que trae la tarjeta: se puede anotar en la cuenta elegida.
+  const tarjetaSuelta = !fila.account_id && aviso.last4 ? aviso.last4 : null
+  const [anotarTarjeta, setAnotarTarjeta] = useState(false)
   const [etiquetas, setEtiquetas] = useState<string[]>([])
   // El monto se puede ajustar con la calculadora (en centavos, como siempre).
   const [monto, setMonto] = useState(fila.amount)
@@ -174,6 +177,25 @@ function Pendiente({ fila, onCerrar }: { fila: FilaBandeja; onCerrar: () => void
   async function aceptar() {
     if (!cuenta) return setError("Elegí la cuenta")
     if (!transferencia && !categoria) return setError("Elegí la categoría")
+    // La tarjeta va en la cuenta principal (el saldo en otra moneda hereda):
+    // credito en `last4`, el resto en `debit_last4`. Un solo numero por lugar.
+    const destino =
+      tarjetaSuelta && anotarTarjeta
+        ? await db.getOptional<{
+            id: string
+            type: string
+            last4: string | null
+            debit_last4: string | null
+          }>(
+            `SELECT p.id, p.type, p.last4, p.debit_last4 FROM accounts a
+               JOIN accounts p ON p.id = COALESCE(a.parent_account_id, a.id) WHERE a.id = ?`,
+            [cuenta],
+          )
+        : null
+    const columna = destino?.type === "credit_card" ? "last4" : "debit_last4"
+    const ocupada = destino ? destino[columna] : null
+    if (destino && ocupada && ocupada !== tarjetaSuelta)
+      return setError(`Esa cuenta ya tiene la tarjeta ${ocupada}: cambiala en Cuentas`)
     setGuardando(true)
     try {
       await db.execute(
@@ -215,6 +237,11 @@ function Pendiente({ fila, onCerrar }: { fila: FilaBandeja; onCerrar: () => void
             ],
           )
       }
+      if (destino && !ocupada)
+        await db.execute(`UPDATE accounts SET ${columna} = ? WHERE id = ?`, [
+          tarjetaSuelta,
+          destino.id,
+        ])
       anunciar("Movimiento aceptado.")
       onCerrar()
     } catch {
@@ -314,6 +341,16 @@ function Pendiente({ fila, onCerrar }: { fila: FilaBandeja; onCerrar: () => void
       <Campo etiqueta="Etiquetas (opcional)">
         <SelectorEtiquetas seleccionadas={etiquetas} onCambio={setEtiquetas} />
       </Campo>
+      {tarjetaSuelta && cuenta && (
+        <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
+          <span>Recordar: la tarjeta {tarjetaSuelta} es de esta cuenta</span>
+          <Interruptor
+            encendido={anotarTarjeta}
+            onCambio={setAnotarTarjeta}
+            etiqueta={`Recordar que la tarjeta ${tarjetaSuelta} es de esta cuenta`}
+          />
+        </div>
+      )}
       {clave && !transferencia && (
         <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
           <span>Recordar para la próxima</span>

@@ -4,6 +4,15 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.18.2] - 2026-12-29
+
+### Agregado
+
+- **Cuentas**: últimos 4 de la débito, CBU/CVU y alias, para reconocer la cuenta
+  en los avisos del banco.
+- En la hoja de un aviso sin cuenta: "Recordar: la tarjeta 1234 es de esta
+  cuenta" la anota en la cuenta elegida (crédito o débito), sin pisar otra.
+
 ## [1.18.1] - 2026-12-29
 
 ### Agregado
