@@ -4,6 +4,22 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.18.1] - 2026-12-29
+
+### Agregado
+
+- **Bandeja en lote**: "Aceptar listas", "Borrar todo", "Quitar todas" por
+  sección y selección con toque largo (Ctrl/Shift en escritorio). Las
+  automáticas se quitan de la bandeja sin borrar el movimiento
+  (`transactions.inbox_dismissed_at`).
+- En la hoja de un aviso: ajustar el monto con la calculadora y agregar
+  etiquetas. "Recordar para la próxima" arranca apagado.
+
+### Cambiado
+
+- "Entraron solos" pasa a "Automáticas"; el motivo sin cuenta dice
+  "No sé de qué cuenta es (tarjeta 1234)".
+
 ## [1.18.0] - 2026-12-29
 
 ### Agregado

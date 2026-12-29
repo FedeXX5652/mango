@@ -86,6 +86,8 @@ class Transaction(Base, IdMixin, TimestampMixin):
     installments: Mapped[int | None] = mapped_column(SmallInteger)
     # La regla que lo completo y lo acepto solo (0038): la bandeja la muestra.
     applied_rule_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("category_rules.id"))
+    # Quitado de la bandeja (0038): un auto-aceptado que ya no se quiere ver ahi; sigue en la cuenta.
+    inbox_dismissed_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
 
     __table_args__ = (
         CheckConstraint("kind IN ('expense','income','transfer')", name="tx_kind_chk"),

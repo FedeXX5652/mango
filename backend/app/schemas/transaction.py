@@ -86,6 +86,8 @@ class TransactionUpdate(BaseModel):
     exchange_rate: Decimal | None = Field(default=None, gt=0, max_digits=20, decimal_places=10)
     amount_owner: int | None = Field(default=None, ge=0)
     installments: Cuotas = None
+    # Quitar de la bandeja de la ingesta un movimiento auto-aceptado (0038).
+    inbox_dismissed_at: datetime | None = None
 
 
 class TransactionRead(BaseModel):
@@ -111,5 +113,6 @@ class TransactionRead(BaseModel):
     paid_for_id: uuid.UUID | None = None
     installments: int | None = None
     applied_rule_id: uuid.UUID | None = None
+    inbox_dismissed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

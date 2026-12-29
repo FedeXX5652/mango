@@ -1,11 +1,14 @@
 import { usePowerSync, useQuery } from "@powersync/react"
+import { Calculator } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 
+import { Calculadora } from "@/componentes/Calculadora"
 import { CampoComercio } from "@/componentes/CampoComercio"
 import { Monto } from "@/componentes/Monto"
 import { SelectorCategoria } from "@/componentes/SelectorCategoria"
 import { SelectorEntidad } from "@/componentes/SelectorEntidad"
+import { SelectorEtiquetas } from "@/componentes/SelectorEtiquetas"
 import { Button } from "@/componentes/ui/button"
 import { Campo } from "@/componentes/ui/campo"
 import { Confirmar } from "@/componentes/ui/confirmar"
@@ -34,6 +37,7 @@ export interface FilaBandeja {
   suggested_category_id: string | null
   pending_reason: string | null
   applied_rule_id: string | null
+  inbox_dismissed_at: string | null
   raw_payload: string | null
   cuenta: string | null
 }
@@ -53,14 +57,17 @@ export function HojaBandeja({ fila, onCerrar }: { fila: FilaBandeja; onCerrar: (
             {formatearFechaCorta(fila.occurred_at)}
             {fila.cuenta ? ` · ${fila.cuenta}` : ""}
           </span>
-          <Monto
-            centavos={fila.amount}
-            moneda={fila.currency}
-            direccion={
-              fila.kind === "expense" ? "gasto" : fila.kind === "income" ? "ingreso" : "neutro"
-            }
-            className="font-medium text-foreground"
-          />
+          {/* En un pendiente el monto se ajusta y vive en su formulario. */}
+          {fila.status !== "pending" && (
+            <Monto
+              centavos={fila.amount}
+              moneda={fila.currency}
+              direccion={
+                fila.kind === "expense" ? "gasto" : fila.kind === "income" ? "ingreso" : "neutro"
+              }
+              className="font-medium text-foreground"
+            />
+          )}
         </p>
         {fila.status === "pending" ? (
           <Pendiente fila={fila} onCerrar={onCerrar} />
@@ -126,7 +133,12 @@ function Pendiente({ fila, onCerrar }: { fila: FilaBandeja; onCerrar: () => void
   const [categoria, setCategoria] = useState(fila.suggested_category_id ?? fila.category_id ?? "")
   const [cuenta, setCuenta] = useState(fila.account_id ?? "")
   const [payee, setPayee] = useState(fila.payee ?? "")
-  const [recordar, setRecordar] = useState(true)
+  const [recordar, setRecordar] = useState(false)
+  const [etiquetas, setEtiquetas] = useState<string[]>([])
+  // El monto se puede ajustar con la calculadora (en centavos, como siempre).
+  const [monto, setMonto] = useState(fila.amount)
+  const [calculando, setCalculando] = useState(false)
+  const [montoTmp, setMontoTmp] = useState(fila.amount)
   const [error, setError] = useState("")
   const [guardando, setGuardando] = useState(false)
 
@@ -166,10 +178,15 @@ function Pendiente({ fila, onCerrar }: { fila: FilaBandeja; onCerrar: () => void
     try {
       await db.execute(
         `UPDATE transactions SET status = 'confirmed', account_id = ?, category_id = ?, payee = ?,
-           pending_reason = NULL, suggested_category_id = NULL, suggestion_source = NULL
+           amount = ?, pending_reason = NULL, suggested_category_id = NULL, suggestion_source = NULL
          WHERE id = ?`,
-        [cuenta, transferencia ? null : categoria, payee.trim() || null, fila.id],
+        [cuenta, transferencia ? null : categoria, payee.trim() || null, monto, fila.id],
       )
+      for (const tagId of etiquetas)
+        await db.execute(
+          "INSERT INTO transaction_tags (id, transaction_id, tag_id) VALUES (?, ?, ?)",
+          [uuidv4(), fila.id, tagId],
+        )
       // "Recordar para la próxima": una regla aprendida, o se corrige la que ya
       // mira el mismo texto.
       if (recordar && clave && !transferencia) {
@@ -216,8 +233,45 @@ function Pendiente({ fila, onCerrar }: { fila: FilaBandeja; onCerrar: () => void
   return (
     <>
       <p role="status" className="rounded-md bg-muted p-3 text-sm">
-        {motivoLegible(fila.pending_reason)}
+        {motivoLegible(fila.pending_reason, aviso.last4)}
       </p>
+      <Campo etiqueta="Monto">
+        <button
+          type="button"
+          onClick={() => {
+            setMontoTmp(monto)
+            setCalculando(true)
+          }}
+          className="flex min-h-11 w-full items-center justify-between rounded-md border border-input px-3 text-left"
+        >
+          <Monto
+            centavos={monto}
+            moneda={fila.currency}
+            direccion={
+              fila.kind === "expense" ? "gasto" : fila.kind === "income" ? "ingreso" : "neutro"
+            }
+            className="font-medium"
+          />
+          <Calculator className="h-4 w-4 text-muted-foreground" aria-hidden />
+        </button>
+      </Campo>
+      <Hoja abierta={calculando} onOpenChange={setCalculando} titulo="Monto">
+        {calculando && (
+          <div className="space-y-3">
+            <Calculadora moneda={fila.currency} inicial={monto} onCambio={setMontoTmp} />
+            <Button
+              className="w-full"
+              disabled={montoTmp <= 0}
+              onClick={() => {
+                setMonto(montoTmp)
+                setCalculando(false)
+              }}
+            >
+              Listo
+            </Button>
+          </div>
+        )}
+      </Hoja>
       {duplicado && candidatos.length > 0 && (
         <section className="space-y-2">
           <h3 className="text-sm font-semibold text-muted-foreground">¿Es alguno de estos?</h3>
@@ -257,6 +311,9 @@ function Pendiente({ fila, onCerrar }: { fila: FilaBandeja; onCerrar: () => void
           <SelectorCategoria categorias={categorias} valor={categoria} onCambio={setCategoria} />
         </Campo>
       )}
+      <Campo etiqueta="Etiquetas (opcional)">
+        <SelectorEtiquetas seleccionadas={etiquetas} onCambio={setEtiquetas} />
+      </Campo>
       {clave && !transferencia && (
         <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
           <span>Recordar para la próxima</span>

@@ -1,12 +1,14 @@
 // Bandeja de la ingesta (0038): helpers puros de lo que llego por correo.
 
 const MOTIVOS: Record<string, string> = {
-  no_account_for_currency: "No hay cuenta para esa moneda",
+  no_account_for_currency: "No sé de qué cuenta es",
   possible_duplicate: "¿Es un duplicado?",
   no_category: "Falta la categoría",
 }
 
-export function motivoLegible(motivo: string | null): string {
+// `last4`: los ultimos digitos de la tarjeta del aviso, si los trajo.
+export function motivoLegible(motivo: string | null, last4?: string): string {
+  if (motivo === "no_account_for_currency" && last4) return `${MOTIVOS[motivo]} (tarjeta ${last4})`
   return (motivo && MOTIVOS[motivo]) || "Para revisar"
 }
 
@@ -15,6 +17,7 @@ export interface Aviso {
   merchant?: string
   counterparty?: string
   debit_text?: string
+  last4?: string
   candidatos?: string[]
 }
 
@@ -25,6 +28,22 @@ export function leerAviso(raw: string | null): Aviso {
   } catch {
     return {}
   }
+}
+
+// Lista para aceptar de un toque: tiene cuenta y (es transferencia o tiene
+// categoria, propia o sugerida), y no hay duda de duplicado.
+export function listaParaAceptar(f: {
+  kind: string
+  account_id: string | null
+  category_id: string | null
+  suggested_category_id: string | null
+  pending_reason: string | null
+}): boolean {
+  return (
+    !!f.account_id &&
+    f.pending_reason !== "possible_duplicate" &&
+    (f.kind === "transfer" || !!(f.category_id || f.suggested_category_id))
+  )
 }
 
 export type TipoRegla = "merchant" | "counterparty" | "debit_text"

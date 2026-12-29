@@ -11,6 +11,7 @@ import { Confirmar } from "@/componentes/ui/confirmar"
 import { FilaInset, ListaInset } from "@/componentes/ui/listaInset"
 import { useConexion } from "@/hooks/conexion"
 import { useLayout } from "@/hooks/useLayout"
+import { useToqueLargo } from "@/hooks/useToqueLargo"
 import { formatearFechaCorta } from "@/lib/fecha"
 import { type Rechazada, descartar, reintentar, motivoLegible } from "@/lib/rechazados"
 import {
@@ -247,19 +248,8 @@ function FilaRechazada({
   onLargo: () => void
   onAbrir: () => void
 }) {
-  // Toque largo en movil: 500 ms sin soltar entra en modo seleccion. Se cancela
-  // si el dedo se mueve (scroll) o se suelta antes.
-  const [timer, setTimer] = useState<number | null>(null)
-  function iniciarLargo() {
-    const t = window.setTimeout(onLargo, 500)
-    setTimer(t)
-  }
-  function cancelarLargo() {
-    if (timer !== null) {
-      clearTimeout(timer)
-      setTimer(null)
-    }
-  }
+  // Toque largo en movil: entra en modo seleccion.
+  const { iniciar: iniciarLargo, cancelar: cancelarLargo } = useToqueLargo(onLargo)
 
   return (
     <FilaInset

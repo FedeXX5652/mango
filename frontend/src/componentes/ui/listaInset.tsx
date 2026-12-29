@@ -42,7 +42,7 @@ export function FilaInset({
   acciones,
 }: {
   children: React.ReactNode
-  onClick?: () => void
+  onClick?: (e: React.MouseEvent) => void
   to?: string
   className?: string
   // La fila abierta (el detalle del panel de escritorio): lo dice tambien al

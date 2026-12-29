@@ -614,3 +614,17 @@ async def test_dejar_de_compartir_al_editar(api: SimpleNamespace) -> None:
     fila = await api.fila("transactions", creada["id"])
     assert fila["visibility"] == "private"
     assert fila["group_id"] is None
+
+
+async def test_update_inbox_dismissed_at(api: SimpleNamespace) -> None:
+    acc = await _account(api)
+    cat = await _category(api)
+    created = (
+        await api.client.post("/api/v1/transactions", json=_tx(account_id=acc, category_id=cat))
+    ).json()
+    resp = await api.client.patch(
+        f"/api/v1/transactions/{created['id']}",
+        json={"inbox_dismissed_at": "2026-12-29T12:00:00Z"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["inbox_dismissed_at"] is not None

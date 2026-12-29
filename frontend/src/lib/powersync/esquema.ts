@@ -138,6 +138,8 @@ const transactions = new Table(
     suggested_category_id: column.text,
     suggestion_source: column.text,
     applied_rule_id: column.text,
+    // Quitado de la bandeja (0038): un auto-aceptado que sigue en la cuenta.
+    inbox_dismissed_at: column.text,
     raw_payload: column.text,
     created_at: column.text,
     updated_at: column.text,
