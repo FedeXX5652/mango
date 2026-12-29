@@ -443,6 +443,9 @@ async def update_transaction(
     moneda_antes = tx.currency
     for field, value in values.items():
         setattr(tx, field, value)
+    if estado_antes == "pending" and tx.status == "confirmed":
+        # Aceptar un pendiente de la ingesta (0038): ya no falta nada ni sugiere.
+        tx.pending_reason = tx.suggested_category_id = tx.suggestion_source = None
     if tx.paid_for_id is not None and tx.status != estado_antes:
         await pagadores.responder(session, tx)
     elif {"occurred_at", "category_id", "payee", "currency"} & set(values):

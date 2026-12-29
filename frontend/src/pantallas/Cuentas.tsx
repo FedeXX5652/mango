@@ -1,6 +1,7 @@
 import { usePowerSync, useQuery } from "@powersync/react"
 import { ArrowUpDown, BellRing, ChevronDown, ChevronUp, Scale, Wallet } from "lucide-react"
 import { useMemo, useState } from "react"
+import { Link } from "react-router-dom"
 
 import { CampoMonto } from "@/componentes/CampoMonto"
 import { AccionesEdicion, AccionesFila } from "@/componentes/AccionesEdicion"
@@ -12,7 +13,7 @@ import { Monto } from "@/componentes/Monto"
 import { Vacio } from "@/componentes/Vacio"
 import { PagarTarjeta } from "@/componentes/PagarTarjeta"
 import { HojaAvisarme } from "@/componentes/recordatorios/HojaAvisarme"
-import { Button } from "@/componentes/ui/button"
+import { Button, botonVariants } from "@/componentes/ui/button"
 import { SelectorEntidad } from "@/componentes/SelectorEntidad"
 import { Campo } from "@/componentes/ui/campo"
 import { Confirmar } from "@/componentes/ui/confirmar"
@@ -26,7 +27,7 @@ import { useVolver } from "@/hooks/useVolver"
 import { iconoCuenta } from "@/lib/cuentas"
 import { fechaISO } from "@/lib/fecha"
 import { moverEnOrden } from "@/lib/orden"
-import { aCentavos, aTextoEditable } from "@/lib/dinero"
+import { aCentavos, aTextoEditable, formatearMonto } from "@/lib/dinero"
 import { planCuenta } from "@/lib/reasignar"
 import { semillaDeTarjeta } from "@/lib/recordatorios"
 import { saldoCuenta } from "@/lib/saldos"
@@ -54,6 +55,10 @@ interface Cuenta {
   due_day: number | null
   credit_limit: number | null
   parent_account_id: string | null
+  // Saldo que informa el banco y su dia (0038), y el de Mango a ese dia.
+  bank_balance: number | null
+  bank_balance_at: string | null
+  balance_banco: number | null
 }
 
 const TIPOS: Record<string, string> = {
@@ -78,6 +83,8 @@ export function Cuentas() {
     // pantalla del grupo (owner_id NULL, ver 0016).
     `SELECT a.id, a.name, a.type, a.currency, a.opening_balance, a.off_budget, a.in_net_worth, a.archived,
        a.brand, a.last4, a.closing_day, a.due_day, a.credit_limit, a.parent_account_id,
+       a.bank_balance, a.bank_balance_at,
+       CASE WHEN a.bank_balance IS NOT NULL THEN ${saldoCuenta("transactions", "a.bank_balance_at")} END AS balance_banco,
        ${saldoCuenta()} AS balance
      FROM accounts a WHERE a.deleted_at IS NULL AND a.owner_id IS NOT NULL
      ORDER BY a.archived, a.sort_order, a.created_at`,
@@ -133,6 +140,9 @@ export function Cuentas() {
   // al dia aunque la hoja este abierta.
   const [ajustando, setAjustando] = useState<string | null>(null)
   const cuentaAjustada = todas.find((c) => c.id === ajustando)
+  // Ajustar al saldo que informa el banco (0038).
+  const [alBanco, setAlBanco] = useState<string | null>(null)
+  const cuentaAlBanco = todas.find((c) => c.id === alBanco)
   // Modo ordenar: las filas dejan de abrir la edicion y muestran flechas.
   const [ordenando, setOrdenando] = useState(false)
 
@@ -202,98 +212,104 @@ export function Cuentas() {
     // Tocar la fila la edita; una tarjeta abre su hoja (pagar, ajustar, sus
     // datos). Archivar y eliminar estan ahi (y en escritorio, tambien sobre la
     // fila con el mouse).
+    const conBanco =
+      !ordenable && c.bank_balance != null && c.bank_balance_at && c.balance_banco != null
     return (
-      <FilaInset
-        key={c.id}
-        onClick={ordenable ? undefined : () => (tarjeta ? setViendo(c.id) : setEditando(c))}
-        chevron={!ordenable}
-        acciones={
-          ordenable ? undefined : (
-            <AccionesFila
-              nombre={c.name}
-              archivada={c.archived === 1}
-              onArchivar={() => alArchivar(c)}
-              onEliminar={() => alTacho(c)}
-            />
-          )
-        }
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <Icono className="h-4 w-4" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <p className={cn("truncate font-medium", c.archived && "text-muted-foreground")}>
-              {c.name}
-            </p>
-            {/* El saldo de hoy va a la derecha; el inicial es un dato de la
+      <div key={c.id}>
+        <FilaInset
+          onClick={ordenable ? undefined : () => (tarjeta ? setViendo(c.id) : setEditando(c))}
+          chevron={!ordenable}
+          acciones={
+            ordenable ? undefined : (
+              <AccionesFila
+                nombre={c.name}
+                archivada={c.archived === 1}
+                onArchivar={() => alArchivar(c)}
+                onEliminar={() => alTacho(c)}
+              />
+            )
+          }
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <Icono className="h-4 w-4" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className={cn("truncate font-medium", c.archived && "text-muted-foreground")}>
+                {c.name}
+              </p>
+              {/* El saldo de hoy va a la derecha; el inicial es un dato de la
                 edicion (1.10.0). De una tarjeta, sus datos (0034). */}
-            {/* De una tarjeta, sin cortar: el cierre y el vencimiento son lo
+              {/* De una tarjeta, sin cortar: el cierre y el vencimiento son lo
                 que importa de la linea (puede bajar a dos). */}
-            <p
-              className={cn(
-                "flex items-center gap-1 text-xs text-muted-foreground",
-                tarjeta ? "break-words" : "truncate",
-              )}
-            >
-              {tarjeta ? descripcionTarjeta(tarjeta) : `${TIPOS[c.type] ?? c.type} · ${c.currency}`}
-              {tarjeta && porTarjeta.get(c.id) && (
-                <BellRing
-                  className="h-3 w-3 shrink-0"
-                  role="img"
-                  aria-label="Con aviso del vencimiento"
-                />
-              )}
-            </p>
-          </div>
-        </div>
-        {!ordenable &&
-          (tarjeta ? (
-            // Lo que se debe, no un saldo negativo: un saldo por moneda, solo los
-            // que tienen algo. Sin nada en ninguno, "Al día".
-            <div className="flex shrink-0 flex-col items-end gap-0.5">
-              {(() => {
-                const conAlgo = tarjeta.saldos.filter(
-                  (s) => s.estado.deuda > 0 || s.estado.aFavor > 0,
-                )
-                return conAlgo.length > 0 ? (
-                  conAlgo.map((s) => <EstadoSaldo key={s.id} saldo={s} />)
-                ) : (
-                  <EstadoSaldo saldo={tarjeta.saldos[0]} />
-                )
-              })()}
+              <p
+                className={cn(
+                  "flex items-center gap-1 text-xs text-muted-foreground",
+                  tarjeta ? "break-words" : "truncate",
+                )}
+              >
+                {tarjeta
+                  ? descripcionTarjeta(tarjeta)
+                  : `${TIPOS[c.type] ?? c.type} · ${c.currency}`}
+                {tarjeta && porTarjeta.get(c.id) && (
+                  <BellRing
+                    className="h-3 w-3 shrink-0"
+                    role="img"
+                    aria-label="Con aviso del vencimiento"
+                  />
+                )}
+              </p>
             </div>
-          ) : (
-            <Monto
-              centavos={c.balance}
-              moneda={c.currency}
-              variante="lista"
-              className={cn("shrink-0 font-medium", c.balance < 0 && "text-expense")}
-            />
-          ))}
-        {ordenable && (
-          <div className="flex shrink-0 items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Subir ${c.name}`}
-              disabled={i === 0}
-              onClick={() => mover(c, -1)}
-            >
-              <ChevronUp className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Bajar ${c.name}`}
-              disabled={i === activas.length - 1}
-              onClick={() => mover(c, 1)}
-            >
-              <ChevronDown className="h-4 w-4" />
-            </Button>
           </div>
-        )}
-      </FilaInset>
+          {!ordenable &&
+            (tarjeta ? (
+              // Lo que se debe, no un saldo negativo: un saldo por moneda, solo los
+              // que tienen algo. Sin nada en ninguno, "Al día".
+              <div className="flex shrink-0 flex-col items-end gap-0.5">
+                {(() => {
+                  const conAlgo = tarjeta.saldos.filter(
+                    (s) => s.estado.deuda > 0 || s.estado.aFavor > 0,
+                  )
+                  return conAlgo.length > 0 ? (
+                    conAlgo.map((s) => <EstadoSaldo key={s.id} saldo={s} />)
+                  ) : (
+                    <EstadoSaldo saldo={tarjeta.saldos[0]} />
+                  )
+                })()}
+              </div>
+            ) : (
+              <Monto
+                centavos={c.balance}
+                moneda={c.currency}
+                variante="lista"
+                className={cn("shrink-0 font-medium", c.balance < 0 && "text-expense")}
+              />
+            ))}
+          {ordenable && (
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Subir ${c.name}`}
+                disabled={i === 0}
+                onClick={() => mover(c, -1)}
+              >
+                <ChevronUp className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Bajar ${c.name}`}
+                disabled={i === activas.length - 1}
+                onClick={() => mover(c, 1)}
+              >
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
+        </FilaInset>
+        {conBanco && <NotaBanco c={c} onAjustar={() => setAlBanco(c.id)} />}
+      </div>
     )
   }
 
@@ -424,6 +440,22 @@ export function Cuentas() {
         />
       )}
 
+      {cuentaAlBanco && (
+        <AjustarSaldo
+          cuenta={cuentaAlBanco}
+          saldo={cuentaAlBanco.balance}
+          // Lo que el banco informa menos lo que Mango tenia a ese dia, sumado al
+          // saldo de hoy; el ajuste lleva la fecha del saldo del banco.
+          nuevo={
+            cuentaAlBanco.balance +
+            (cuentaAlBanco.bank_balance ?? 0) -
+            (cuentaAlBanco.balance_banco ?? 0)
+          }
+          fecha={cuentaAlBanco.bank_balance_at ?? undefined}
+          onCerrar={() => setAlBanco(null)}
+        />
+      )}
+
       {activas.length > 0 && <ListaInset>{activas.map((c, i) => filaCuenta(c, i))}</ListaInset>}
       {/* Sin cuentas la pantalla quedaba vacia bajo el titulo (1.12.0). */}
       {cuentas.length === 0 && (
@@ -497,6 +529,40 @@ export function Cuentas() {
   )
 }
 
+// "28/12" de "2026-12-28".
+const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+
+// Lo que informa el banco contra lo que tiene Mango a ese dia (0038). Si difiere
+// no se ajusta solo: se elige ajustar, mirar los movimientos o dejarlo asi.
+function NotaBanco({ c, onAjustar }: { c: Cuenta; onAjustar: () => void }) {
+  const dif = (c.balance_banco ?? 0) - (c.bank_balance ?? 0)
+  const al = diaMes(c.bank_balance_at ?? "")
+  return (
+    <div className="space-y-1 px-4 pb-3 text-xs">
+      {dif === 0 ? (
+        <p className="text-income">Coincide con el banco (al {al})</p>
+      ) : (
+        <>
+          <p className="text-expense">
+            Difiere en {formatearMonto(Math.abs(dif), { moneda: c.currency })} del banco (al {al})
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" onClick={onAjustar}>
+              Ajustar al saldo del banco
+            </Button>
+            <Link
+              to={`/movimientos?cuenta=${c.id}`}
+              className={botonVariants({ variant: "ghost", size: "sm" })}
+            >
+              Ver movimientos
+            </Link>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 // Dia del mes 1..31, o null. Vacio o fuera de rango => null.
 function dia(v: string): number | null {
   const n = Number(v)
@@ -532,6 +598,11 @@ function FormularioCuenta({
   const [limite, setLimite] = useState(
     inicial?.credit_limit != null ? aTextoEditable(inicial.credit_limit, inicial.currency) : "",
   )
+  // Saldo que informa el banco (0038), con su dia.
+  const [banco, setBanco] = useState(
+    inicial?.bank_balance != null ? aTextoEditable(inicial.bank_balance, inicial.currency) : "",
+  )
+  const [bancoAl, setBancoAl] = useState(inicial?.bank_balance_at ?? fechaISO(new Date()))
   const otra = otraMoneda(currency.toUpperCase())
   const saldoOtra = saldos.find((s) => s.currency === otra)
   const [conOtra, setConOtra] = useState(Boolean(saldoOtra))
@@ -561,6 +632,9 @@ function FormularioCuenta({
       return setError("El límite es un monto")
     if (saldoOtra && !conOtra && enUso.has(saldoOtra.id))
       return setError(`El saldo en ${otra} tiene movimientos: no se puede sacar`)
+    const bancoCentavos = banco.trim() ? aCentavos(banco, cur) : null
+    if (banco.trim() && (bancoCentavos === null || !bancoAl))
+      return setError("El saldo del banco es un monto, con su fecha")
     // Los datos de tarjeta, solo en una tarjeta (el servidor lo exige).
     const datos = tarjeta
       ? [marca.trim() || null, last4.trim() || null, dia(cierre), dia(vence), limiteCentavos]
@@ -572,7 +646,8 @@ function FormularioCuenta({
         // Si cambia el dia de vencimiento, el servidor corre su recordatorio.
         await db.execute(
           `UPDATE accounts SET name = ?, type = ?, currency = ?, opening_balance = ?, off_budget = ?,
-             in_net_worth = ?, brand = ?, last4 = ?, closing_day = ?, due_day = ?, credit_limit = ?
+             in_net_worth = ?, brand = ?, last4 = ?, closing_day = ?, due_day = ?, credit_limit = ?,
+             bank_balance = ?, bank_balance_at = ?
            WHERE id = ?`,
           [
             name.trim(),
@@ -582,6 +657,8 @@ function FormularioCuenta({
             offBudget ? 1 : 0,
             enPatrimonio ? 1 : 0,
             ...datos,
+            bancoCentavos,
+            bancoCentavos === null ? null : bancoAl,
             inicial.id,
           ],
         )
@@ -592,8 +669,8 @@ function FormularioCuenta({
           // aparecia hasta sincronizar. El servidor lo ignora y pone el suyo.
           `INSERT INTO accounts (id, owner_id, name, type, currency, opening_balance, off_budget,
              in_net_worth, visibility, archived, sort_order, brand, last4, closing_day, due_day,
-             credit_limit)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'private', 0, 0, ?, ?, ?, ?, ?)`,
+             credit_limit, bank_balance, bank_balance_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'private', 0, 0, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
             usuarioActualId(),
@@ -604,6 +681,8 @@ function FormularioCuenta({
             offBudget ? 1 : 0,
             enPatrimonio ? 1 : 0,
             ...datos,
+            bancoCentavos,
+            bancoCentavos === null ? null : bancoAl,
           ],
         )
       }
@@ -742,6 +821,23 @@ function FormularioCuenta({
           placeholder="0"
         />
       </Campo>
+      {/* Lo que dice el resumen o la app del banco: Cuentas lo compara con Mango. */}
+      {!tarjeta && (
+        <div className="grid grid-cols-2 gap-3">
+          <Campo etiqueta="Saldo que informa el banco (opcional)">
+            <CampoMonto
+              moneda={currency.toUpperCase()}
+              value={banco}
+              onChange={setBanco}
+              conSigno
+              placeholder="0"
+            />
+          </Campo>
+          <Campo etiqueta="Al día">
+            <Input type="date" value={bancoAl} onChange={(e) => setBancoAl(e.target.value)} />
+          </Campo>
+        </div>
+      )}
       {/* Binario: Interruptor, no checkbox nativo (DESIGN.md 7; el nativo media 13 px). */}
       {/* Dos preguntas distintas (1.17.4): una inversion suma al patrimonio pero
           no es plata para gastar; la plata de terceros no va en ninguno. */}

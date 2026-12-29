@@ -212,3 +212,19 @@ async def test_patrimonio_y_presupuesto_son_independientes(api: SimpleNamespace)
     assert resp.status_code == 200, resp.text
     assert resp.json()["in_net_worth"] is False
     assert resp.json()["off_budget"] is True
+
+
+async def test_saldo_del_banco_se_guarda_y_se_quita(api: SimpleNamespace) -> None:
+    p = _payload()
+    assert (await api.client.post("/api/v1/accounts", json=p)).status_code == 201
+    r = await api.client.patch(
+        f"/api/v1/accounts/{p['id']}", json={"bank_balance": -500, "bank_balance_at": "2026-12-28"}
+    )
+    assert r.status_code == 200, r.text
+    fila = await api.fila("accounts", p["id"])
+    assert fila["bank_balance"] == -500 and str(fila["bank_balance_at"]) == "2026-12-28"
+    r = await api.client.patch(
+        f"/api/v1/accounts/{p['id']}", json={"bank_balance": None, "bank_balance_at": None}
+    )
+    assert r.status_code == 200
+    assert (await api.fila("accounts", p["id"]))["bank_balance"] is None

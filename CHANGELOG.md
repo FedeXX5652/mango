@@ -4,6 +4,23 @@ Todas las versiones de Mango. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/) (ver `docs/decisiones/0025-versionado.md`).
 
+## [1.18.0] - 2026-12-29
+
+### Agregado
+
+- **Ingesta por correo, del lado de Mango** (0038): `POST /transactions/import`
+  para n8n, con token de servicio por usuario y solo desde la red local. Evita
+  duplicados (mismo correo, o misma cuenta y monto a 2 días o menos), resuelve la
+  cuenta y guarda los rechazos aparte.
+- **Reglas**: cuando llega algo que coincide, ponen comercio, categoría, espacio
+  y reparto, tipo, etiquetas, marcan pagado un recordatorio o lo ignoran. Lo que
+  queda completo entra solo y dice qué regla usó.
+- **Bandeja**: lo que entró por correo para revisar, lo que entró solo y lo
+  rechazado. Al corregir, "Recordar para la próxima" crea la regla. Un aviso por
+  tanda: "Entraron N movimientos".
+- **Saldo del banco** en cada cuenta: coincide o cuánto difiere, con "Ajustar al
+  saldo del banco".
+
 ## [1.17.5] - 2026-12-28
 
 ### Agregado

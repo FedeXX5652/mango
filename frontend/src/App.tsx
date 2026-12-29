@@ -27,6 +27,7 @@ import { InicioGrupo } from "@/pantallas/grupo/InicioGrupo"
 import { MovimientosGrupo } from "@/pantallas/grupo/MovimientosGrupo"
 import { PresupuestoDelGrupo } from "@/pantallas/grupo/PresupuestoDelGrupo"
 import { UltimoGrupo } from "@/pantallas/UltimoGrupo"
+import { Bandeja } from "@/pantallas/Bandeja"
 import { Rechazados } from "@/pantallas/Rechazados"
 import { Ajustes } from "@/pantallas/Ajustes"
 import { Alta } from "@/pantallas/Alta"
@@ -72,6 +73,7 @@ function Rutas() {
         <Route path="ajustes" element={<Ajustes />} />
         {/* "Más" del panel de Inicio (0024): todos los accesos y su edicion. */}
         <Route path="accesos" element={<Accesos />} />
+        <Route path="bandeja" element={<Bandeja />} />
         <Route path="rechazados" element={<Rechazados />} />
         <Route path="grupos" element={<Grupos />} />
         {/* Espacios (0026): cada grupo tiene las mismas pantallas que Personal,

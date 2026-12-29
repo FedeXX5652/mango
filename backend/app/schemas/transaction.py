@@ -110,5 +110,6 @@ class TransactionRead(BaseModel):
     amount_owner: int | None = None
     paid_for_id: uuid.UUID | None = None
     installments: int | None = None
+    applied_rule_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime

@@ -27,6 +27,8 @@ const RUTA: Record<string, string> = {
   budgets: "/budgets",
   budget_rules: "/budget-rules",
   budget_buckets: "/budget-buckets",
+  // Reglas de la ingesta (0038).
+  category_rules: "/rules",
   tags: "/tags",
   transaction_tags: "/transaction-tags",
   transaction_splits: "/transaction-splits",

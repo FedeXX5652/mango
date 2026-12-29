@@ -84,6 +84,8 @@ class Transaction(Base, IdMixin, TimestampMixin):
     # Compra en cuotas (0034): en cuantos resumenes se factura. NULL = una sola.
     # Solo en un gasto de una tarjeta; que la cuenta lo sea lo valida el CRUD.
     installments: Mapped[int | None] = mapped_column(SmallInteger)
+    # La regla que lo completo y lo acepto solo (0038): la bandeja la muestra.
+    applied_rule_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("category_rules.id"))
 
     __table_args__ = (
         CheckConstraint("kind IN ('expense','income','transfer')", name="tx_kind_chk"),

@@ -6,6 +6,7 @@ import {
   Coins,
   Files,
   HandCoins,
+  Inbox,
   Landmark,
   PieChart,
   PiggyBank,
@@ -87,6 +88,16 @@ export const ACCESOS: Acceso[] = [
     detalle: "Lo que tenés que pagar, también lo de tus grupos",
     to: "/calendario",
     icono: CalendarClock,
+    seccion: "lugares",
+  },
+  {
+    // Ingesta por correo (0038).
+    id: "bandeja",
+    etiqueta: "Bandeja",
+    corta: "Bandeja",
+    detalle: "Lo que llegó por correo, para revisar o ya aceptado",
+    to: "/bandeja",
+    icono: Inbox,
     seccion: "lugares",
   },
   {

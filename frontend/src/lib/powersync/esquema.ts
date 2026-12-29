@@ -28,6 +28,13 @@ const accounts = new Table(
     due_day: column.integer,
     credit_limit: column.integer,
     parent_account_id: column.text,
+    // Para reconocer la cuenta en un aviso del banco (0038).
+    debit_last4: column.text,
+    cbu: column.text,
+    alias: column.text,
+    // Ultimo saldo que informo el banco y su fecha (0038).
+    bank_balance: column.integer,
+    bank_balance_at: column.text,
     created_at: column.text,
     updated_at: column.text,
     deleted_at: column.text,
@@ -125,6 +132,13 @@ const transactions = new Table(
     paid_for_id: column.text,
     // Compra en cuotas (0034): en cuantos resumenes se factura. NULL = una sola.
     installments: column.integer,
+    // Ingesta (0038): lo que falta de un pendiente, la categoria que una regla
+    // sugirio, la regla que lo acepto solo y el aviso tal como llego (JSON).
+    pending_reason: column.text,
+    suggested_category_id: column.text,
+    suggestion_source: column.text,
+    applied_rule_id: column.text,
+    raw_payload: column.text,
     created_at: column.text,
     updated_at: column.text,
     deleted_at: column.text,
@@ -134,6 +148,27 @@ const transactions = new Table(
 
 // Asignacion de un mes a un tope: de una categoria (sobre) o de una etiqueta
 // (solo mide, no reserva plata). Ver 3.6 / 0004.
+// Reglas de la ingesta (0038): que mira un aviso y que hace. `tag_ids` es JSON.
+const category_rules = new Table({
+  owner_id: column.text,
+  rule_type: column.text,
+  match_type: column.text,
+  pattern: column.text,
+  priority: column.integer,
+  source: column.text,
+  category_id: column.text,
+  payee: column.text,
+  group_id: column.text,
+  set_kind: column.text,
+  transfer_account_id: column.text,
+  tag_ids: column.text,
+  reminder_id: column.text,
+  ignore: column.integer,
+  created_at: column.text,
+  updated_at: column.text,
+  deleted_at: column.text,
+})
+
 const budgets = new Table(
   {
     owner_id: column.text,
@@ -592,6 +627,7 @@ export const AppSchema = new Schema({
   payment_methods,
   payment_method_accounts,
   transactions,
+  category_rules,
   budgets,
   budget_rules,
   budget_buckets,

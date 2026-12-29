@@ -40,14 +40,14 @@ streams:
     auto_subscribe: true
     queries:
       # Las tablas que el cliente materializa en su esquema local
-      # (frontend/src/lib/powersync/esquema.ts). Al construir el front de
-      # splits/reglas de ingesta, re-agregar aca: category_rules,
-      # transaction_splits. Los datos siguen en Postgres.
+      # (frontend/src/lib/powersync/esquema.ts).
       - SELECT * FROM accounts WHERE owner_id = auth.user_id()
       - SELECT * FROM categories WHERE owner_id = auth.user_id()
       - SELECT * FROM payment_methods WHERE owner_id = auth.user_id()
       - SELECT * FROM payment_method_accounts WHERE owner_id = auth.user_id()
       - SELECT * FROM transactions WHERE owner_id = auth.user_id()
+      # Reglas de la ingesta (0038): la bandeja las muestra y edita.
+      - SELECT * FROM category_rules WHERE owner_id = auth.user_id()
       - SELECT * FROM budgets WHERE owner_id = auth.user_id()
       - SELECT * FROM budget_rules WHERE owner_id = auth.user_id()
       - SELECT * FROM budget_buckets WHERE owner_id = auth.user_id()

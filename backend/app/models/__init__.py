@@ -9,6 +9,7 @@ from app.models.fx import ExchangeRate
 from app.models.push import PushSubscription
 from app.models.recurring import RecurringRule, Template
 from app.models.reminder import Reminder, ReminderActionToken, ReminderCycle
+from app.models.servicio import ServiceToken
 from app.models.tag import Tag, TransactionTag
 from app.models.transaction import (
     Attachment,
@@ -39,6 +40,7 @@ __all__ = [
     "Reminder",
     "ReminderActionToken",
     "ReminderCycle",
+    "ServiceToken",
     "Tag",
     "Template",
     "Transaction",

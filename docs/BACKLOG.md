@@ -93,6 +93,11 @@ En este orden, cada uno con su version. La fase 2 (ingesta) va al final.
   personal = un grupo de una sola persona con su cuenta comun, fondeada con plata
   propia. Evaluar despues de los espacios de grupo (y si hace falta una vista
   "Todo" que sume patrimonios).
+- **Conciliacion por extractos** (2026-12-28, ver 0038): que los extractos del
+  banco (planillas de los bancos y PDF del resumen de la tarjeta) pasen por
+  Mango con el mismo `import`: lo que ya esta se vincula, lo que falta entra por
+  las reglas o queda pendiente, y el saldo final queda como saldo del banco. Hoy
+  se hace a mano con `privado/conciliar/`.
 - **Copia de los backups fuera del servidor** (2026-12-21): los manuales y los
   automaticos viven en el mismo disco que la base; si ese disco falla se pierde
   todo. Copiarlos a otra maquina, disco externo o nube. Ademas, el automatico
@@ -142,6 +147,33 @@ En este orden, cada uno con su version. La fase 2 (ingesta) va al final.
 - **Contraer medios de pago** (posterior): borrar `payment_methods`,
   `payment_method_accounts` y las columnas `payment_method_id` (sin clientes
   1.10). Ver 0034.
+
+## Plan ingesta por correo (2026-12-28, ver 0038) - sigue aca
+
+Orden acordado: el minimo util primero (1 + 3 + 4), las reglas despues,
+aprendiendo de lo que se corrige en la bandeja.
+
+1. **Token de servicio por usuario + `import`**: token revocable, solo red
+   local; identificadores de cuenta (ultimos 4 de debito, CBU, alias);
+   `POST /api/v1/transactions/import` con duplicados (id del correo y
+   autorizacion; misma cuenta, mismo monto, fecha a 2 dias o menos) y cuenta
+   resuelta. Lo que no resuelve queda pendiente con su motivo.
+2. **Bandeja** de pendientes y auto-aceptados: aceptar, corregir con "Recordar
+   para la proxima" (tildado), ver la regla usada y editarla o borrarla; push de
+   lo que entro ("5 movimientos, 4 auto-aceptados").
+3. **n8n**: "Mango IMAP sorter" (ya parsea Visa) manda a `import`; ntfy si no
+   pudo leer. Revisar que "RIGR IMAP" no marque leido antes de que Mango confirme.
+4. **Reglas**: ampliar `category_rules` con tipo y acciones (comercio,
+   categoria, espacio y reparto, tipo, etiquetas, recordatorio, ignorar); el
+   import las aplica y auto-acepta lo que queda completo. Sin reglas iniciales.
+5. **Saldo del banco** por cuenta: coincide o difiere; "Ajustar al saldo del
+   banco" o dejarlo diferir y conciliar a mano.
+6. **Parsers de los otros bancos** (debitos, transferencias, reintegros, sueldo) y
+   debito automatico vinculado a su recordatorio. Hacen falta ejemplos reales de
+   correos (.eml).
+
+Sin IA por ahora. Cada incremento: agente Sonnet implementa, revision y prueba
+en navegador; commit y deploy solo cuando se pide.
 
 ## Fases del roadmap que faltan (resumen; detalle en ESPECIFICACION §7)
 

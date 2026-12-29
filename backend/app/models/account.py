@@ -1,10 +1,12 @@
 import uuid
+from datetime import date
 
 from sqlalchemy import (
     CHAR,
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     ForeignKey,
     Index,
     Integer,
@@ -53,6 +55,15 @@ class Account(Base, IdMixin, TimestampMixin):
     # apunta a la principal: cada cuenta sigue teniendo una sola moneda (0005).
     parent_account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id"))
 
+    # Identificadores para reconocer la cuenta en un aviso del banco (0038): los
+    # ultimos 4 de su tarjeta de debito, su CBU y su alias. Cualquier tipo.
+    debit_last4: Mapped[str | None] = mapped_column(Text)
+    cbu: Mapped[str | None] = mapped_column(Text)
+    alias: Mapped[str | None] = mapped_column(Text)
+    # Ultimo saldo que informo el banco, en centavos, y a que dia (0038).
+    bank_balance: Mapped[int | None] = mapped_column(BigInteger)
+    bank_balance_at: Mapped[date | None] = mapped_column(Date)
+
     __table_args__ = (
         CheckConstraint(
             "type IN ('cash','bank','credit_card','savings','investment','loan','other')",
@@ -80,6 +91,10 @@ class Account(Base, IdMixin, TimestampMixin):
         CheckConstraint("due_day IS NULL OR due_day BETWEEN 1 AND 31", name="accounts_due_chk"),
         CheckConstraint("last4 IS NULL OR last4 ~ '^[0-9]{4}$'", name="accounts_last4_chk"),
         CheckConstraint("credit_limit IS NULL OR credit_limit >= 0", name="accounts_limit_chk"),
+        CheckConstraint(
+            "debit_last4 IS NULL OR debit_last4 ~ '^[0-9]{4}$'", name="accounts_debit_last4_chk"
+        ),
+        CheckConstraint("cbu IS NULL OR cbu ~ '^[0-9]{22}$'", name="accounts_cbu_chk"),
         # Un saldo por moneda en cada tarjeta, entre los no borrados.
         Index(
             "accounts_saldo_moneda_uniq",

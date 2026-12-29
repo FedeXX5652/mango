@@ -246,4 +246,23 @@ describe("saldo de una cuenta (saldoCuenta)", () => {
     expect(saldo(EFECTIVO)).toBe(100000 - 4000)
     expect(saldo(CONJUNTA, TX_GRUPO)).toBe(-6000)
   })
+
+  it("con `hasta` cuenta solo hasta el final de ese dia (saldo del banco, 0038)", () => {
+    insertar("transactions", { id: "d1", owner_id: YO, amount: 1000, account_id: EFECTIVO })
+    insertar("transactions", { id: "d2", owner_id: YO, amount: 500, account_id: EFECTIVO })
+    // d1 es del 20/09; d2, del 22/09 (momentos UTC, como se guardan).
+    db.prepare("UPDATE transactions SET occurred_at = '2026-09-20T15:00:00Z' WHERE id = 'd1'").run()
+    db.prepare("UPDATE transactions SET occurred_at = '2026-09-22T15:00:00Z' WHERE id = 'd2'").run()
+    const al = (dia: string) =>
+      Number(
+        db
+          .prepare(
+            `SELECT ${saldoCuenta("transactions", `'${dia}'`)} AS balance FROM accounts a WHERE a.id = ?`,
+          )
+          .get(EFECTIVO)?.balance,
+      )
+    expect(al("2026-09-19")).toBe(100000)
+    expect(al("2026-09-20")).toBe(100000 - 1000)
+    expect(al("2026-09-22")).toBe(100000 - 1500)
+  })
 })

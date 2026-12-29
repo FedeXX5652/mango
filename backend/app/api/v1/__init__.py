@@ -19,6 +19,8 @@ from app.api.v1.recurring import router as recurring_router
 from app.api.v1.reminders import router as reminders_router
 from app.api.v1.reminders import router_acciones as reminder_actions_router
 from app.api.v1.reminders import router_ciclos as reminder_cycles_router
+from app.api.v1.rules import router as rules_router
+from app.api.v1.servicio import router as servicio_router
 from app.api.v1.settlements import router as settlements_router
 from app.api.v1.sync import router as sync_router
 from app.api.v1.tags import router as tags_router
@@ -38,6 +40,8 @@ api_router.include_router(categories_router)
 api_router.include_router(payment_methods_router)
 api_router.include_router(payment_method_accounts_router)
 api_router.include_router(transactions_router)
+api_router.include_router(servicio_router)
+api_router.include_router(rules_router)
 api_router.include_router(budgets_router)
 api_router.include_router(budget_rules_router)
 api_router.include_router(budget_buckets_router)

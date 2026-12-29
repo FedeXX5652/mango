@@ -294,6 +294,15 @@ CREATE TABLE accounts (
     -- Una tarjeta tiene a lo sumo un saldo secundario por moneda.
     parent_account_id   UUID REFERENCES accounts(id),
 
+    -- Para reconocer la cuenta en un aviso del banco (0038), de cualquier tipo.
+    debit_last4         TEXT,                      -- ultimos 4 de la tarjeta de debito
+    cbu                 TEXT,                      -- 22 digitos
+    alias               TEXT,
+
+    -- Ultimo saldo que informo el banco (centavos) y su fecha (0038).
+    bank_balance        BIGINT,
+    bank_balance_at     DATE,
+
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at          TIMESTAMPTZ,
@@ -429,17 +438,43 @@ CREATE UNIQUE INDEX categories_owner_system_key_uniq ON categories (owner_id, sy
 CREATE TABLE category_rules (
     id              UUID PRIMARY KEY,
     owner_id        UUID NOT NULL REFERENCES users(id),
+    -- Que campo del aviso mira (0038)
+    rule_type       TEXT NOT NULL DEFAULT 'merchant',
     match_type      TEXT NOT NULL DEFAULT 'contains',
     pattern         TEXT NOT NULL,
-    category_id     UUID NOT NULL REFERENCES categories(id),
+    -- Menor numero = primero; gana la primera que coincide
     priority        INTEGER NOT NULL DEFAULT 100,
     -- 'user' = la escribio el usuario, 'learned' = derivada de una correccion
     source          TEXT NOT NULL DEFAULT 'user',
+    -- Acciones, todas opcionales
+    category_id     UUID REFERENCES categories(id),
+    payee           TEXT,                          -- nombre a mostrar
+    group_id        UUID REFERENCES groups(id),    -- va al grupo, con su reparto
+    set_kind        TEXT,                          -- cambia el tipo (transfer: a transfer_account_id)
+    transfer_account_id UUID REFERENCES accounts(id),
+    tag_ids         JSONB,                         -- lista de ids de etiquetas
+    reminder_id     UUID REFERENCES reminders(id), -- marca pagado su vencimiento
+    ignore          BOOLEAN NOT NULL DEFAULT false, -- descarta el aviso
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at      TIMESTAMPTZ,
+    CONSTRAINT category_rules_type_chk CHECK (rule_type IN ('merchant','counterparty','debit_text')),
     CONSTRAINT category_rules_match_chk CHECK (match_type IN ('exact','contains','regex')),
-    CONSTRAINT category_rules_source_chk CHECK (source IN ('user','learned','ai'))
+    CONSTRAINT category_rules_source_chk CHECK (source IN ('user','learned','ai')),
+    CONSTRAINT category_rules_kind_chk CHECK (set_kind IS NULL OR set_kind IN ('expense','income','transfer'))
+);
+
+-- Token de servicio de un usuario (0038), para que n8n importe movimientos.
+-- Solo el hash (sha256); el token en claro se muestra una vez. No se sincroniza.
+CREATE TABLE service_tokens (
+    id              UUID PRIMARY KEY,
+    owner_id        UUID NOT NULL REFERENCES users(id),
+    name            TEXT NOT NULL,
+    token_hash      TEXT NOT NULL UNIQUE,
+    last_used_at    TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at      TIMESTAMPTZ
 );
 
 -- ------------------------------------------------------------
@@ -517,6 +552,9 @@ CREATE TABLE transactions (
     -- Cuotas de una tarjeta de credito (0034): NULL o 1 = una sola compra.
     -- La compra es una sola; las cuotas dicen cuando se factura cada parte.
     installments        SMALLINT,
+
+    -- La regla que lo completo y lo acepto solo (0038)
+    applied_rule_id     UUID REFERENCES category_rules(id),
 
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),

@@ -3,6 +3,7 @@ import { ChevronRight, Settings, Wallet } from "lucide-react"
 import { useMemo } from "react"
 import { Link } from "react-router-dom"
 
+import { TarjetaBandeja } from "@/componentes/TarjetaBandeja"
 import { CobrosPorConfirmar } from "@/componentes/CobrosPorConfirmar"
 import { PagosPorConfirmar } from "@/componentes/PagosPorConfirmar"
 import { TarjetaProximosPagos } from "@/componentes/recordatorios/TarjetaProximosPagos"
@@ -142,6 +143,8 @@ export function Inicio() {
           </>
         }
       >
+        {/* Lo que llego por correo y espera revision (0038). */}
+        <TarjetaBandeja />
         <CobrosPorConfirmar />
         {/* Lo que puse en gastos que cargaron otros (0032). */}
         <PagosPorConfirmar />

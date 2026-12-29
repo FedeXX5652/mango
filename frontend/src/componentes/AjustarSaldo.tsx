@@ -19,16 +19,22 @@ import { uuidv4 } from "@/lib/uuid"
 export function AjustarSaldo({
   cuenta,
   saldo,
+  nuevo: nuevoInicial,
+  fecha,
   onCerrar,
 }: {
   cuenta: { id: string; name: string; currency: string }
   // El saldo actual, en centavos y con signo.
   saldo: number
+  // Con el saldo del banco (0038): el que arranca escrito, y el dia (AAAA-MM-DD)
+  // al que se informo, que es la fecha del ajuste. Sin ellos: el saldo actual y ahora.
+  nuevo?: number
+  fecha?: string
   // `ajustado`: se guardo un ajuste (quien abrio puede cerrar lo de abajo).
   onCerrar: (ajustado: boolean) => void
 }) {
   const db = usePowerSync()
-  const [nuevo, setNuevo] = useState(saldo)
+  const [nuevo, setNuevo] = useState(nuevoInicial ?? saldo)
   const [error, setError] = useState("")
   // Un doble toque no anota dos ajustes (cada intento tiene su id).
   const [guardando, setGuardando] = useState(false)
@@ -58,7 +64,7 @@ export function AjustarSaldo({
           uuidv4(),
           usuarioActualId(),
           ajuste.kind,
-          new Date().toISOString(),
+          (fecha ? new Date(`${fecha}T12:00:00`) : new Date()).toISOString(),
           ajuste.amount,
           cuenta.currency,
           cuenta.id,
@@ -86,7 +92,12 @@ export function AjustarSaldo({
           . Escribí el saldo que de verdad tiene, o hacé la cuenta: la diferencia queda como «Ajuste
           de cuenta».
         </p>
-        <Calculadora moneda={cuenta.currency} inicial={saldo} conSigno onCambio={setNuevo} />
+        <Calculadora
+          moneda={cuenta.currency}
+          inicial={nuevoInicial ?? saldo}
+          conSigno
+          onCambio={setNuevo}
+        />
         <p role="status" className="text-sm">
           {ajuste
             ? `Se anota un ${ajuste.kind === "income" ? "ingreso" : "egreso"} de ${diferencia}.`

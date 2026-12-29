@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -12,6 +12,8 @@ Currency = Annotated[str, StringConstraints(to_upper=True, min_length=3, max_len
 # el CRUD: depende del tipo y de la tarjeta principal.
 Marca = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
 Ultimos4 = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}$")]
+Cbu = Annotated[str, StringConstraints(pattern=r"^[0-9]{22}$")]
+Alias = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 DiaDelMes = Annotated[int, Field(ge=1, le=31)]
 Limite = Annotated[int, Field(ge=0)]
 
@@ -36,6 +38,13 @@ class AccountBase(BaseModel):
     credit_limit: Limite | None = None
     # El saldo en otra moneda de una tarjeta apunta a la principal (0034).
     parent_account_id: uuid.UUID | None = None
+    # Para reconocer la cuenta en un aviso del banco (0038).
+    debit_last4: Ultimos4 | None = None
+    cbu: Cbu | None = None
+    alias: Alias | None = None
+    # Saldo que informa el banco, con su fecha (0038). Puede ser negativo.
+    bank_balance: int | None = None
+    bank_balance_at: date | None = None
 
 
 class AccountCreate(AccountBase):
@@ -64,6 +73,12 @@ class AccountUpdate(BaseModel):
     due_day: DiaDelMes | None = None
     credit_limit: Limite | None = None
     parent_account_id: uuid.UUID | None = None
+    debit_last4: Ultimos4 | None = None
+    cbu: Cbu | None = None
+    alias: Alias | None = None
+    # Saldo que informa el banco, con su fecha (0038). Puede ser negativo.
+    bank_balance: int | None = None
+    bank_balance_at: date | None = None
 
 
 class AccountRead(AccountBase):
